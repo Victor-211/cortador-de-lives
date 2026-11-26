@@ -1,7 +1,8 @@
 {
-  "versao": "1.0.4",
+  "versao": "1.0.5",
   "novidades": [
-    "Corrige o erro \"ffmpeg is not installed\" ao procurar a câmera e ao gerar os cortes",
-    "Mensagens de erro sem os códigos estranhos ([0;31m)"
+    "A busca da câmera baixa os trechos em 720p (bem mais rápido com internet lenta)",
+    "Mostra quanto tempo a busca da câmera já levou",
+    "Remove o ícone de imagem quebrada enquanto a câmera carrega"
   ]
 }

@@ -263,8 +263,9 @@ def procurar_camera(origem):
     tempos = [m["pico"] for m in melhores] or [int(origem.get("duracao_total", 60) / 2)]
     arquivos = []
     for k, tp in enumerate(tempos):
+        # para achar o rosto, 720p basta e baixa bem mais rápido
         arquivos.append(c.baixar_trecho(vid, max(0, tp - 1), tp + 2, os.path.join(temp, f"cam_{k}"),
-                                        lambda p: None, lambda: False))
+                                        lambda p: None, lambda: False, altura_max=720))
     imagem = os.path.join(pasta, "camera.jpg")
     res = c.detectar_camera(arquivos, imagem)
     for a in arquivos:

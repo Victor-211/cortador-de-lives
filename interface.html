@@ -76,6 +76,7 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 .camGrid{display:grid;grid-template-columns:minmax(0,1fr) 216px;gap:24px;align-items:start}
 .stage{position:relative;margin:10px 0 14px;border-radius:10px;overflow:hidden;background:#000;touch-action:none;user-select:none;aspect-ratio:16/9}
 .stage img{display:block;width:100%;height:100%;object-fit:fill;pointer-events:none}
+.stage img:not([src]){visibility:hidden}
 .stage .wait{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:14px;padding:16px;text-align:center}
 .box{position:absolute;border:3px solid var(--acc);border-radius:4px;cursor:move;box-shadow:0 0 0 9999px rgba(0,0,0,.35)}
 .box::after{content:"Câmera";position:absolute;left:-3px;top:-26px;background:var(--acc);color:#fff;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px}
@@ -339,7 +340,11 @@ function desenharCam(){
 }
 async function carregarCamera(deNovo){
   if(!analise)return;
-  camCarregada=true;$('camWait').hidden=false;$('camWait').textContent='Procurando a câmera do streamer… leva uns 20 segundos.';
+  camCarregada=true;$('camWait').hidden=false;
+  const inicioCam=Date.now();
+  const relogio=()=>{const seg=Math.round((Date.now()-inicioCam)/1000),txt=seg<60?`${seg} s`:`${Math.floor(seg/60)} min ${seg%60} s`;
+    $('camWait').textContent=`Procurando a câmera do streamer… ${txt}. Ele baixa 3 trechos curtos da live; com internet lenta pode levar alguns minutos.`};
+  relogio();const timerCam=setInterval(relogio,1000);
   box.hidden=true;$('gameArea').hidden=true;$('camDeNovo').disabled=true;atualizarBotao();
   try{
     const r=await api('/api/camera',{analise:analise.id,de_novo:!!deNovo});
@@ -351,7 +356,7 @@ async function carregarCamera(deNovo){
       :'Não encontrei um rosto. Arraste o quadro vermelho até a câmera do streamer.';
     $('camWait').hidden=true;box.hidden=false;$('gameArea').hidden=false;desenharCam();
   }catch(err){$('camWait').textContent=err.message+' Clique em "Procurar de novo" ou escolha outro formato.';camCarregada=false;cam=null}
-  $('camDeNovo').disabled=false;atualizarBotao();
+  clearInterval(timerCam);$('camDeNovo').disabled=false;atualizarBotao();
 }
 $('camDeNovo').onclick=()=>carregarCamera(true);
 $('foco').addEventListener('input',()=>{desenharCam();salvarOpts()});

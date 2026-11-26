@@ -605,7 +605,7 @@ def tem_audio(arquivo):
     return "Audio:" in _rodar_ffmpeg_texto(["-i", arquivo])
 
 
-def baixar_trecho(chave, inicio, fim, destino, progresso, cancelado):
+def baixar_trecho(chave, inicio, fim, destino, progresso, cancelado, altura_max=1080):
     def gancho(d):
         if cancelado():
             raise Cancelado()
@@ -614,10 +614,10 @@ def baixar_trecho(chave, inicio, fim, destino, progresso, cancelado):
 
     if eh_youtube(chave):
         # vídeo e áudio vêm separados no YouTube; prefere H.264 (mais rápido de editar)
-        formato = ("bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/"
-                   "b[height<=1080]/b")
+        formato = (f"bv*[height<={altura_max}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={altura_max}]+ba/"
+                   f"b[height<={altura_max}]/b")
     else:
-        formato = "best[height<=1080]/best"
+        formato = f"best[height<={altura_max}]/best"
     with _ydl(format=formato, outtmpl=destino + ".%(ext)s", merge_output_format="mkv",
               download_ranges=download_range_func(None, [(inicio, fim)]),
               progress_hooks=[gancho], overwrites=True) as ydl:
