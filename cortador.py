@@ -66,6 +66,16 @@ def _opcoes_base():
 
 
 def _ydl(**extra):
+    # O yt-dlp ignora "ffmpeg_location" ao checar se dá para baixar só um trecho
+    # (bug conhecido: "Fixme: This may be wrong when --ffmpeg-location is used")
+    # e procura o ffmpeg no PATH do Windows, onde ele não está. Por isso também
+    # informamos o caminho no lugar onde essa checagem olha. É por thread, então
+    # precisa ser feito aqui, na mesma thread que vai baixar.
+    try:
+        from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+        FFmpegPostProcessor._ffmpeg_location.set(FFMPEG)
+    except Exception:
+        pass
     o = _opcoes_base()
     o.update(extra)
     return yt_dlp.YoutubeDL(o)

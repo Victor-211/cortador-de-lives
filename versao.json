@@ -1,9 +1,7 @@
 {
-  "versao": "1.0.3",
+  "versao": "1.0.4",
   "novidades": [
-    "Se a internet cair, o download tenta de novo sozinho e continua de onde parou",
-    "Mostra o tamanho, a velocidade e o tempo restante do download",
-    "No YouTube, baixa um áudio 3 vezes menor para a análise",
-    "A mensagem de erro agora diz a plataforma certa (YouTube ou Twitch)"
+    "Corrige o erro \"ffmpeg is not installed\" ao procurar a câmera e ao gerar os cortes",
+    "Mensagens de erro sem os códigos estranhos ([0;31m)"
   ]
 }

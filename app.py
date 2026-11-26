@@ -293,7 +293,8 @@ def erro_de_conexao(e):
 
 
 def traduzir_erro(e, plataforma=""):
-    txt = str(e)
+    # tira os códigos de cor do terminal (ex.: "[0;31mERROR:[0m") das mensagens
+    txt = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).replace("ERROR: ", "")
     baixo = txt.lower()
     if "subscriber" in baixo or "sub-only" in baixo or "subscribers-only" in baixo:
         return "Este vídeo é exclusivo para inscritos do canal e não pode ser baixado."
