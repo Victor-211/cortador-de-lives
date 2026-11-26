@@ -97,7 +97,21 @@ def rodar_analise(t, url, duracao_corte, quantidade, usar_chat):
             t["mensagens_chat"] = len(tempos_chat or [])
 
         atualizar(t, "audio", 0, "Baixando o áudio da live…")
-        arquivo = c.baixar_audio(vid, trabalho_dir, lambda p: atualizar(t, progresso=p), cancelado)
+        arquivo = None
+        for tentativa in range(1, 5):
+            try:
+                arquivo = c.baixar_audio(
+                    vid, trabalho_dir, lambda p: atualizar(t, progresso=p), cancelado,
+                    mensagem=lambda m: atualizar(t, mensagem="Baixando o áudio da live: " + m))
+                break
+            except c.Cancelado:
+                raise
+            except Exception as e:
+                if tentativa == 4 or not erro_de_conexao(e):
+                    raise
+                atualizar(t, mensagem=f"A conexão caiu. Tentando de novo ({tentativa + 1} de 4), "
+                                      "continuando de onde parou…")
+                time.sleep(10 * tentativa)
 
         atualizar(t, "volume", 0, "Medindo os momentos mais animados…")
         volume = c.volume_por_segundo(arquivo, info["duracao"],
@@ -123,7 +137,7 @@ def rodar_analise(t, url, duracao_corte, quantidade, usar_chat):
         atualizar(t, "cancelado", mensagem="Cancelado.")
         t["pronto"] = True
     except Exception as e:
-        t["erro"] = traduzir_erro(e)
+        t["erro"] = traduzir_erro(e, nome_plataforma(t))
         t["pronto"] = True
 
 
@@ -184,7 +198,7 @@ def rodar_cortes(t, vid, momentos, opcoes):
     except c.Cancelado:
         atualizar(t, "cancelado", mensagem="Cancelado. Os cortes já prontos foram mantidos.")
     except Exception as e:
-        t["erro"] = traduzir_erro(e)
+        t["erro"] = traduzir_erro(e, nome_plataforma(t))
     t["pronto"] = True
 
 
@@ -262,7 +276,23 @@ def procurar_camera(origem):
     return res
 
 
-def traduzir_erro(e):
+def nome_plataforma(t):
+    v = t.get("video") or {}
+    if v.get("plataforma") == "YouTube" or str(v.get("id", "")).startswith("yt-"):
+        return "o YouTube"
+    if v.get("plataforma") == "Twitch" or v.get("id"):
+        return "a Twitch"
+    return ""
+
+
+def erro_de_conexao(e):
+    baixo = str(e).lower()
+    return any(x in baixo for x in ("timed out", "timeout", "urlopen error", "getaddrinfo",
+                                     "connection reset", "connection aborted", "remote end closed",
+                                     "incompleteread", "unable to download", "10054", "10060"))
+
+
+def traduzir_erro(e, plataforma=""):
     txt = str(e)
     baixo = txt.lower()
     if "subscriber" in baixo or "sub-only" in baixo or "subscribers-only" in baixo:
@@ -284,7 +314,9 @@ def traduzir_erro(e):
     if "does not exist" in baixo or "404" in baixo or "not found" in baixo:
         return "Vídeo não encontrado. Ele pode ter sido apagado ou o link está errado."
     if "urlopen error" in baixo or "getaddrinfo" in baixo or "timed out" in baixo:
-        return "Sem conexão com a Twitch. Verifique sua internet e tente de novo."
+        onde = plataforma or "o site do vídeo"
+        return (f"A conexão com {onde} caiu várias vezes. Sua internet pode estar lenta ou instável. "
+                "Clique em Encontrar momentos de novo: o download continua de onde parou.")
     return txt[:500] or "Erro desconhecido."
 
 

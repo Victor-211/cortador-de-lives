@@ -51,7 +51,10 @@ def link_no_tempo(chave, segundos):
 def _opcoes_base():
     """Opções comuns do yt-dlp. O YouTube exige um interpretador JavaScript
     (Deno), que vem instalado junto pelo requirements.txt."""
-    o = {"quiet": True, "noprogress": True, "no_warnings": True, "ffmpeg_location": FFMPEG}
+    o = {"quiet": True, "noprogress": True, "no_warnings": True, "ffmpeg_location": FFMPEG,
+         # internet lenta ou instável: espera mais e tenta de novo antes de desistir
+         "socket_timeout": 60, "retries": 15, "fragment_retries": 30,
+         "extractor_retries": 5, "file_access_retries": 5, "continuedl": True}
     try:
         import deno
         caminho = deno.find_deno_bin()
@@ -280,7 +283,29 @@ def _arquivo_baixado(destino):
     return max(candidatos, key=os.path.getsize)
 
 
-def baixar_audio(chave, pasta, progresso, cancelado):
+def _mb(b):
+    return f"{b / 1e6:.0f} MB" if b >= 1e7 else f"{b / 1e6:.1f} MB"
+
+
+def texto_download(d):
+    """Ex.: '23 MB de 67 MB · 1.2 MB/s · faltam 3 min'."""
+    partes = []
+    feito = d.get("downloaded_bytes") or 0
+    total = d.get("total_bytes") or d.get("total_bytes_estimate")
+    if total:
+        partes.append(f"{_mb(feito)} de {_mb(total)}")
+    elif feito:
+        partes.append(_mb(feito))
+    vel = d.get("speed")
+    if vel:
+        partes.append(f"{vel / 1e6:.1f} MB/s" if vel >= 1e6 else f"{vel / 1e3:.0f} kB/s")
+    eta = d.get("eta")
+    if eta:
+        partes.append(f"faltam {int(eta) // 60} min" if eta >= 90 else f"faltam {int(eta)} s")
+    return " · ".join(partes)
+
+
+def baixar_audio(chave, pasta, progresso, cancelado, mensagem=None):
     def gancho(d):
         if cancelado():
             raise Cancelado()
@@ -290,11 +315,16 @@ def baixar_audio(chave, pasta, progresso, cancelado):
                 progresso(d.get("downloaded_bytes", 0) / total)
             elif d.get("fragment_count"):
                 progresso((d.get("fragment_index") or 0) / d["fragment_count"])
+            if mensagem:
+                mensagem(texto_download(d))
 
     destino = os.path.join(pasta, "audio")
-    formato = "bestaudio/worst" if eh_youtube(chave) else "audio_only/bestaudio/worst"
+    # só o volume importa na análise: no YouTube pega o áudio mais leve (~3x menor)
+    formato = ("worstaudio[abr>=30]/worstaudio/bestaudio/worst" if eh_youtube(chave)
+               else "audio_only/bestaudio/worst")
+    # overwrites=False: se a internet cair, a próxima tentativa continua de onde parou
     with _ydl(format=formato, outtmpl=destino + ".%(ext)s", progress_hooks=[gancho],
-              concurrent_fragment_downloads=8, overwrites=True) as ydl:
+              concurrent_fragment_downloads=4, overwrites=False) as ydl:
         ydl.extract_info(url_da_chave(chave), download=True)
     return _arquivo_baixado(destino)
 
