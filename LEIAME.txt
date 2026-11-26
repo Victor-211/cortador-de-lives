@@ -1,0 +1,58 @@
+CORTADOR DE LIVES
+=================
+
+COMO INSTALAR (só na primeira vez)
+1. Instale o Python: https://www.python.org/downloads/
+   IMPORTANTE: na primeira tela da instalação, marque "Add python.exe to PATH".
+2. Extraia esta pasta (botão direito no .zip > Extrair tudo).
+
+COMO USAR
+1. Dê dois cliques em "iniciar.bat".
+   Na primeira vez ele instala o que precisa (leva alguns minutos).
+2. O navegador abre sozinho em http://127.0.0.1:5005
+3. Cole o link de um vídeo ou canal e clique em "Encontrar momentos".
+   Twitch:  twitch.tv/videos/...  ou  twitch.tv/nomedocanal
+   YouTube: youtube.com/watch?v=...  youtu.be/...  ou  youtube.com/@nomedocanal
+   No YouTube, a live precisa ter terminado.
+4. Marque os momentos que quer, escolha o formato e clique em "Gerar cortes".
+5. Os vídeos ficam na pasta "cortes", dentro desta pasta.
+
+FORMATO CÂMERA + JOGO
+O programa procura sozinho a câmera do streamer. Confira o quadro vermelho:
+arraste para mover e use a bolinha para mudar o tamanho. A posição fica salva
+para o mesmo canal. A barra "Parte do jogo" escolhe que parte do jogo aparece embaixo.
+
+GANCHO E PAUSAS
+- Gancho: os 2 segundos do auge aparecem no começo do corte, depois o corte segue normal.
+- Cortar pausas: remove silêncios longos para o vídeo ficar mais dinâmico.
+- A duração escolhida agora é a máxima: o programa encurta o corte para ficar só na ação.
+
+Deixe a janela preta aberta enquanto usa. Para fechar o programa, feche essa janela.
+
+ATUALIZAÇÕES
+Quando houver versão nova, aparece um aviso no topo do programa. Clique em
+"Atualizar agora": ele baixa, instala e reinicia sozinho. Seus cortes, a chave da IA
+e as bibliotecas instaladas são mantidos. Se a versão nova der problema, use
+"Voltar para a versão anterior", no rodapé da página.
+
+PROBLEMAS COMUNS
+- "Windows protegeu o computador": clique em "Mais informações" > "Executar assim mesmo".
+- O vídeo é só para inscritos (Twitch) ou membros (YouTube): o programa não consegue baixar.
+- "O YouTube bloqueou o download": espere alguns minutos e tente de novo.
+- Parou de funcionar de repente: a Twitch e o YouTube mudam às vezes. Abra o iniciar.bat de novo,
+  ele atualiza o baixador automaticamente.
+
+HASHTAGS
+Cada corte vem com um diagnóstico (engraçado, jogada, susto, fail...) e hashtags
+sugeridas. Elas aparecem embaixo do vídeo (botão "Copiar hashtags") e também num
+arquivo .txt com o mesmo nome do vídeo, na pasta "cortes".
+- Sem IA (grátis): baseado no que o chat escreveu, no jogo e no canal.
+- Com IA (opcional, pago): pesquisa as hashtags em alta no TikTok agora e escolhe as
+  melhores para cada corte. Clique em "Configurar IA" e cole uma chave da API do Claude
+  (crie em console.anthropic.com). Custa cerca de US$ 0,10 a 0,30 por leva de cortes.
+  A chave fica salva só no seu computador, no arquivo config.json. Não envie esse
+  arquivo para ninguém.
+
+ATENÇÃO
+As lives são de outros criadores. Peça autorização antes de postar os cortes.
+Muitos streamers têm programas de "clipadores" e liberam isso.

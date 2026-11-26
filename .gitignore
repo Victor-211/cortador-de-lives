@@ -1,0 +1,8 @@
+# instalação e dados locais de cada usuário
+.venv/
+cortes/
+config.json
+_versao_anterior/
+iniciar.bat.novo
+__pycache__/
+*.zip

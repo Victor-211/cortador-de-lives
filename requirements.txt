@@ -1,0 +1,7 @@
+flask>=3.0
+yt-dlp[default]
+numpy
+imageio-ffmpeg
+opencv-python-headless>=4.10,<5
+deno
+anthropic

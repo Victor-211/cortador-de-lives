@@ -1,0 +1,281 @@
+"""Diagnóstico de cada corte e sugestão de hashtags.
+
+Dois modos:
+- Sem IA (grátis): usa o que o chat escreveu no momento, o jogo e o canal.
+- Com IA (opcional): pesquisa na web as hashtags em alta no TikTok e pede
+  ao Claude para escolher as melhores para cada corte. Precisa de uma chave
+  da API do Claude (console.anthropic.com), que é paga por uso.
+"""
+import json
+import re
+import unicodedata
+from collections import Counter
+
+# ---------------------------------------------------------------- tipos de momento
+
+TIPOS = {
+    "engracado": {
+        "nome": "Engraçado",
+        "frase": "O chat caiu na risada",
+        "palavras": ["kkk", "kkkk", "haha", "hahaha", "rsrs", "kekw", "lul", "lulw", "omegalul",
+                     "icant", "morri", "chorando", "to chorando", "mds kkk", "pqp kkk",
+                     ":face-with-tears-of-joy:", ":rolling-on-the-floor-laughing:", "😂", "🤣", "💀"],
+        "hashtags": ["#humor", "#engraçado", "#memes"],
+    },
+    "hype": {
+        "nome": "Susto / reação",
+        "frase": "O chat ficou chocado",
+        "palavras": ["pog", "pogchamp", "poggers", "omg", "wtf", "caralho", "nossa", "meu deus",
+                     "que isso", "mds", "socorro", "assustou", "susto", "monkas", "😱", "😮", "😳",
+                     ":face-screaming-in-fear:", ":astonished-face:"],
+        "hashtags": ["#reação", "#susto"],
+    },
+    "jogada": {
+        "nome": "Jogada absurda",
+        "frase": "O chat elogiou a jogada",
+        "palavras": ["gg", "ez", "clutch", "jogou muito", "brabo", "braba", "monstro", "absurdo",
+                     "insano", "amassou", "deus", "goat", "aimbot", "hack", "🔥", "🐐", ":fire:"],
+        "hashtags": ["#jogadas", "#clutch", "#gameplay"],
+    },
+    "fail": {
+        "nome": "Fail / raiva",
+        "frase": "O chat zoou o erro",
+        "palavras": ["noob", "rip", "f", "fff", "bagre", "vacilou", "tiltou", "tilt", "rage",
+                     "perdeu", "errou", "chorou", "pistola", "ragequit", "😭", ":loudly-crying-face:"],
+        "hashtags": ["#fail", "#rage"],
+    },
+    "polemica": {
+        "nome": "Polêmica",
+        "frase": "O chat entrou em debate",
+        "palavras": ["polemica", "polêmica", "cancelado", "treta", "que papo", "????", "oxi",
+                     "falou mesmo", "ratio", "mentira", "verdade"],
+        "hashtags": ["#polêmica", "#opinião"],
+    },
+}
+
+# jogos populares: palavra no título/tags -> hashtags
+JOGOS = [
+    (["minecraft"], ["#minecraft"]),
+    (["gta", "grand theft auto"], ["#gta", "#gtarp"]),
+    (["valorant"], ["#valorant"]),
+    (["league of legends", "lol "], ["#leagueoflegends", "#lol"]),
+    (["fortnite"], ["#fortnite"]),
+    (["free fire", "freefire"], ["#freefire"]),
+    (["counter-strike", "cs2", "csgo", "cs:go"], ["#cs2", "#counterstrike"]),
+    (["ea sports fc", "fifa", "fc 2"], ["#eafc", "#futebol"]),
+    (["call of duty", "warzone"], ["#warzone", "#callofduty"]),
+    (["roblox"], ["#roblox"]),
+    (["fall guys"], ["#fallguys"]),
+    (["among us"], ["#amongus"]),
+    (["dota"], ["#dota2"]),
+    (["rocket league"], ["#rocketleague"]),
+    (["apex"], ["#apexlegends"]),
+    (["pubg"], ["#pubg"]),
+    (["rainbow six", "r6"], ["#rainbowsix"]),
+    (["clash royale"], ["#clashroyale"]),
+    (["brawl stars"], ["#brawlstars"]),
+    (["genshin"], ["#genshinimpact"]),
+    (["terror", "horror", "phasmophobia"], ["#terror", "#jogodeterror"]),
+    (["just chatting", "conversando", "react", "reagindo"], ["#react"]),
+]
+
+STOPWORDS = set("""a o e de da do que um uma pra para no na os as é eu ele ela isso esse essa
+mas com se não nao ta tá vc voce você me te ai aí la lá ja já so só mano kk k""".split())
+
+
+def _sem_acento(s):
+    return "".join(ch for ch in unicodedata.normalize("NFD", s) if unicodedata.category(ch) != "Mn")
+
+
+def _tag(texto):
+    """Transforma um nome (canal, jogo) em hashtag válida."""
+    limpo = re.sub(r"[^0-9a-z]", "", _sem_acento(str(texto)).lower())
+    return "#" + limpo if len(limpo) >= 2 else ""
+
+
+def _contem(texto, palavra):
+    if len(palavra) <= 3 and palavra.isalpha():
+        return re.search(r"(?<![a-z])" + re.escape(palavra) + r"(?![a-z])", texto) is not None
+    return palavra in texto
+
+
+def mensagens_do_momento(chat, pico, antes=8, depois=20):
+    if not chat:
+        return []
+    return [txt for (t, txt) in chat if pico - antes <= t <= pico + depois and txt]
+
+
+def diagnosticar(mensagens, forca):
+    """Classifica o momento pelo que o chat escreveu."""
+    contagem = Counter()
+    for m in mensagens:
+        baixo = m.lower()
+        for chave, tipo in TIPOS.items():
+            if any(_contem(baixo, p) for p in tipo["palavras"]):
+                contagem[chave] += 1
+    palavras = Counter()
+    for m in mensagens:
+        for w in re.findall(r"[\wÀ-ÿ:'-]{2,}", m.lower()):
+            if w not in STOPWORDS and not w.isdigit():
+                palavras[w] += 1
+    destaque = [w for w, _ in palavras.most_common(5)]
+    if contagem:
+        principal, votos = contagem.most_common(1)[0]
+        tipo = TIPOS[principal]
+        segundo = [TIPOS[k]["nome"] for k, v in contagem.most_common(2)[1:] if v >= votos * 0.5]
+        texto = f"{tipo['frase']} ({votos} de {len(mensagens)} mensagens)."
+        if segundo:
+            texto += f" Também teve {segundo[0].lower()}."
+        return {"tipo": principal, "nome": tipo["nome"], "texto": texto, "palavras_chat": destaque,
+                "mensagens": len(mensagens)}
+    if mensagens:
+        return {"tipo": "", "nome": "Momento animado", "texto":
+                f"O chat ficou agitado ({len(mensagens)} mensagens), sem um tom claro.",
+                "palavras_chat": destaque, "mensagens": len(mensagens)}
+    return {"tipo": "", "nome": "Pico de volume", "texto":
+            "Detectado pelo volume do áudio (grito, risada ou empolgação). Sem chat para confirmar.",
+            "palavras_chat": [], "mensagens": 0}
+
+
+def jogo_do_video(video):
+    texto = " ".join([video.get("jogo") or "", video.get("titulo") or "",
+                      " ".join(video.get("tags") or [])]).lower() + " "
+    for chaves, tags in JOGOS:
+        if any(k in texto for k in chaves):
+            return tags
+    if video.get("jogo"):
+        t = _tag(video["jogo"])
+        return [t] if t else []
+    return []
+
+
+def hashtags_basicas(video, diag):
+    """Sugestão sem IA: tipo do momento + jogo + streamer + alcance."""
+    tags = []
+    if diag.get("tipo"):
+        tags += TIPOS[diag["tipo"]]["hashtags"][:2]
+    tags += jogo_do_video(video)[:2]
+    canal = _tag(video.get("canal") or "")
+    if canal:
+        tags.append(canal)
+    tags += ["#cortes", "#twitchbr" if video.get("plataforma") == "Twitch" else "#lives", "#fyp"]
+    vistos, final = set(), []
+    for t in tags:
+        if t and t.lower() not in vistos:
+            vistos.add(t.lower())
+            final.append(t)
+    return final[:7]
+
+
+# ---------------------------------------------------------------- com IA
+
+MODELO = "claude-opus-5-5"
+
+
+def _cliente(chave_api):
+    import anthropic
+    return anthropic.Anthropic(api_key=chave_api, max_retries=2, timeout=180)
+
+
+def _texto(resposta):
+    return "".join(b.text for b in resposta.content if getattr(b, "type", "") == "text")
+
+
+def pesquisar_tendencias(chave_api, video):
+    """Uma pesquisa na web sobre hashtags em alta no TikTok para este assunto."""
+    import anthropic
+    cliente = _cliente(chave_api)
+    assunto = video.get("jogo") or video.get("titulo") or "lives de streamers"
+    pergunta = (
+        "Pesquise na web quais hashtags estão em alta AGORA no TikTok do Brasil para cortes de lives "
+        f"(clipes de streamers) sobre: {assunto}. Canal: {video.get('canal') or 'desconhecido'}. "
+        f"Plataforma da live: {video.get('plataforma') or 'Twitch'}.\n"
+        "Quero: (1) hashtags de nicho do jogo/assunto que estão sendo usadas, (2) hashtags gerais de "
+        "cortes/gaming em alta no Brasil, (3) qualquer trend do momento ligada a esse jogo ou streamer. "
+        "Responda em português, em tópicos curtos, só com hashtags que você encontrou evidência de uso "
+        "recente, citando de onde veio cada uma. Se não achar dados recentes, diga isso."
+    )
+    mensagens = [{"role": "user", "content": pergunta}]
+    ferramentas = [{"type": "web_search_20260209", "name": "web_search", "max_uses": 5}]
+    resposta = None
+    for _ in range(4):  # retoma se o servidor pausar a pesquisa (pause_turn)
+        resposta = cliente.beta.messages.create(
+            model=MODELO, max_tokens=16000,
+            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            output_config={"effort": "medium"},
+            tools=ferramentas, messages=mensagens)
+        if resposta.stop_reason != "pause_turn":
+            break
+        mensagens = [mensagens[0], {"role": "assistant", "content": resposta.content}]
+    if resposta is None or resposta.stop_reason == "refusal":
+        return ""
+    return _texto(resposta)[:6000]
+
+
+ESQUEMA = {
+    "type": "object",
+    "properties": {
+        "cortes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "integer"},
+                    "diagnostico": {"type": "string"},
+                    "hashtags": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["id", "diagnostico", "hashtags"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["cortes"],
+    "additionalProperties": False,
+}
+
+
+def hashtags_com_ia(chave_api, video, clipes, tendencias):
+    """clipes: lista de {id, diag, mensagens(amostra), basicas}. Devolve {id: {...}}."""
+    cliente = _cliente(chave_api)
+    descricao = []
+    for c in clipes:
+        amostra = " | ".join(c["mensagens"][:40])
+        descricao.append(
+            f"Corte {c['id']}: tipo detectado = {c['diag']['nome']}. {c['diag']['texto']} "
+            f"Duração {c.get('duracao', '?')}s. Mensagens do chat no momento: {amostra or '(sem chat)'}")
+    prompt = (
+        "Você ajuda um clipador brasileiro a postar cortes de lives no TikTok.\n\n"
+        f"Live: \"{video.get('titulo', '')}\" | canal: {video.get('canal', '')} | "
+        f"jogo: {video.get('jogo') or 'não informado'} | plataforma: {video.get('plataforma', '')}\n"
+        f"Tags do vídeo original: {', '.join(video.get('tags') or []) or 'nenhuma'}\n\n"
+        f"Pesquisa de hashtags em alta (feita agora na web):\n{tendencias or '(pesquisa indisponível)'}\n\n"
+        "Cortes:\n" + "\n".join(descricao) + "\n\n"
+        "Para cada corte, escreva um diagnóstico de 1 a 2 frases dizendo o que provavelmente aconteceu "
+        "e por que pode engajar, e sugira de 4 a 7 hashtags: misture 1 ou 2 amplas em alta, 2 ou 3 de "
+        "nicho do jogo/assunto e 1 do streamer. Priorize as que a pesquisa mostrou em alta, mas só se "
+        "combinarem com o conteúdo: nada de hashtag de trend que não tem relação com o corte. "
+        "Hashtags em minúsculas, sem espaços, começando com #. Escreva em português."
+    )
+    resposta = cliente.beta.messages.create(
+        model=MODELO, max_tokens=16000,
+        betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": ESQUEMA}},
+        messages=[{"role": "user", "content": prompt}])
+    if resposta.stop_reason in ("refusal", "max_tokens"):
+        raise RuntimeError("A IA não conseguiu gerar as hashtags desta vez.")
+    dados = json.loads(_texto(resposta))
+    saida = {}
+    for item in dados.get("cortes") or []:
+        tags = []
+        for h in item.get("hashtags") or []:
+            h = "#" + re.sub(r"[\s#]+", "", str(h)).lower()
+            if len(h) > 2 and h not in tags:
+                tags.append(h)
+        saida[int(item["id"])] = {"diagnostico": str(item.get("diagnostico") or ""), "hashtags": tags[:8]}
+    return saida
+
+
+def testar_chave(chave_api):
+    """Confere se a chave funciona, com uma chamada mínima."""
+    cliente = _cliente(chave_api)
+    cliente.models.retrieve(MODELO)
