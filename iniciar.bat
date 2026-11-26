@@ -24,8 +24,11 @@ if not exist ".venv\Scripts\python.exe" (
 )
 
 :rodar
-echo  Verificando atualizacoes das bibliotecas...
-".venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check --upgrade -r requirements.txt || goto erro
+echo  Verificando as bibliotecas do programa...
+echo  (na primeira vez sao cerca de 200 MB; o progresso aparece abaixo)
+echo.
+".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --upgrade --progress-bar on -r requirements.txt || goto erro
+echo.
 
 ".venv\Scripts\python.exe" app.py %ARGS%
 rem codigo 3 = o programa foi atualizado e pediu para reiniciar
