@@ -159,7 +159,8 @@ def rodar_cortes(t, vid, momentos, opcoes):
             comeco_bruto = max(0, ini - folga)
             bruto = c.baixar_trecho(
                 vid, comeco_bruto, fim + folga, os.path.join(temp, base),
-                lambda p, i=i: atualizar(t, progresso=(i + p * 0.5) / total), cancelado)
+                lambda p, i=i: atualizar(t, progresso=(i + p * 0.5) / total), cancelado,
+                mensagem=lambda m, i=i: atualizar(t, mensagem=f"Corte {i + 1} de {total}: baixando · {m}"))
 
             atualizar(t, "editando", (i + 0.5) / total, f"Corte {i + 1} de {total}: editando…")
             a, b = ini - comeco_bruto, fim - comeco_bruto
@@ -254,18 +255,25 @@ def traduzir_erro_ia(e):
     return str(e)[:120] or nome
 
 
-def procurar_camera(origem):
+def procurar_camera(origem, t):
+    """Baixa 3 trechos curtos (720p) e procura o rosto do streamer."""
     vid = origem["video"]["id"]
     pasta = os.path.join(c.PASTA_BASE, vid)
     temp = os.path.join(pasta, "_temp")
     os.makedirs(temp, exist_ok=True)
     melhores = sorted(origem.get("momentos") or [], key=lambda m: -m["forca"])[:3]
     tempos = [m["pico"] for m in melhores] or [int(origem.get("duracao_total", 60) / 2)]
+    n = len(tempos)
     arquivos = []
     for k, tp in enumerate(tempos):
+        atualizar(t, "baixando", k / n, f"Baixando o trecho {k + 1} de {n}…")
         # para achar o rosto, 720p basta e baixa bem mais rápido
-        arquivos.append(c.baixar_trecho(vid, max(0, tp - 1), tp + 2, os.path.join(temp, f"cam_{k}"),
-                                        lambda p: None, lambda: False, altura_max=720))
+        arquivos.append(c.baixar_trecho(
+            vid, max(0, tp - 1), tp + 2, os.path.join(temp, f"cam_{k}"),
+            lambda p, k=k: atualizar(t, progresso=(k + p) / n * 0.95), lambda: t["cancelar"],
+            altura_max=720,
+            mensagem=lambda m, k=k: atualizar(t, mensagem=f"Baixando o trecho {k + 1} de {n} · {m}")))
+    atualizar(t, "rosto", 0.96, "Procurando o rosto do streamer…")
     imagem = os.path.join(pasta, "camera.jpg")
     res = c.detectar_camera(arquivos, imagem)
     for a in arquivos:
@@ -275,6 +283,18 @@ def procurar_camera(origem):
             pass
     res["imagem"] = f"/cortes/{vid}/camera.jpg?v={int(time.time())}"
     return res
+
+
+def rodar_camera(t, origem):
+    try:
+        origem["camera"] = procurar_camera(origem, t)
+        t["resultado"] = origem["camera"]
+        atualizar(t, "pronto", 1, "Câmera encontrada.")
+    except c.Cancelado:
+        t["erro"] = "Cancelado."
+    except Exception as e:
+        t["erro"] = traduzir_erro(e, nome_plataforma(origem))
+    t["pronto"] = True
 
 
 def nome_plataforma(t):
@@ -391,12 +411,11 @@ def camera():
     origem = trabalhos.get(str(d.get("analise")))
     if not origem or not origem.get("video"):
         return jsonify(erro="Análise não encontrada. Analise o vídeo de novo."), 400
-    try:
-        if not origem.get("camera") or d.get("de_novo"):
-            origem["camera"] = procurar_camera(origem)
-        return jsonify(origem["camera"])
-    except Exception as e:
-        return jsonify(erro=traduzir_erro(e)), 500
+    if origem.get("camera") and not d.get("de_novo"):
+        return jsonify(pronto=True, resultado=origem["camera"])
+    t = novo_trabalho(tipo="camera", video=origem["video"])
+    threading.Thread(target=rodar_camera, args=(t, origem), daemon=True).start()
+    return jsonify(id=t["id"])
 
 
 @app.get("/api/config")

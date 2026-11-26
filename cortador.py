@@ -5,6 +5,8 @@ import os
 import re
 import subprocess
 import sys
+import threading
+import time
 import urllib.request
 
 import numpy as np
@@ -605,23 +607,72 @@ def tem_audio(arquivo):
     return "Audio:" in _rodar_ffmpeg_texto(["-i", arquivo])
 
 
-def baixar_trecho(chave, inicio, fim, destino, progresso, cancelado, altura_max=1080):
-    def gancho(d):
-        if cancelado():
-            raise Cancelado()
-        if d.get("status") == "downloading" and d.get("fragment_count"):
-            progresso((d.get("fragment_index") or 0) / d["fragment_count"])
+def _ler_progresso_ffmpeg(caminho):
+    """Lê o último bloco do arquivo de -progress do ffmpeg."""
+    try:
+        with open(caminho, encoding="utf-8", errors="replace") as f:
+            texto = f.read()
+    except OSError:
+        return 0.0, 0
+    tempos = re.findall(r"out_time_us=(\d+)", texto)
+    tamanhos = re.findall(r"total_size=(\d+)", texto)
+    return (int(tempos[-1]) / 1e6 if tempos else 0.0), (int(tamanhos[-1]) if tamanhos else 0)
 
+
+def baixar_trecho(chave, inicio, fim, destino, progresso, cancelado, altura_max=1080, mensagem=None):
+    """Baixa só o trecho [inicio, fim] do vídeo. O yt-dlp não informa o progresso
+    nesse tipo de download (ele usa o ffmpeg), então pedimos ao próprio ffmpeg
+    para escrever o andamento num arquivo e acompanhamos esse arquivo."""
     if eh_youtube(chave):
         # vídeo e áudio vêm separados no YouTube; prefere H.264 (mais rápido de editar)
         formato = (f"bv*[height<={altura_max}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={altura_max}]+ba/"
                    f"b[height<={altura_max}]/b")
     else:
         formato = f"best[height<={altura_max}]/best"
-    with _ydl(format=formato, outtmpl=destino + ".%(ext)s", merge_output_format="mkv",
-              download_ranges=download_range_func(None, [(inicio, fim)]),
-              progress_hooks=[gancho], overwrites=True) as ydl:
-        ydl.extract_info(url_da_chave(chave), download=True)
+
+    arq_prog = destino + ".progresso.txt"
+    try:
+        os.remove(arq_prog)
+    except OSError:
+        pass
+    parar = threading.Event()
+    duracao = max(1.0, float(fim - inicio))
+
+    def monitorar():
+        comeco = None
+        while not parar.wait(0.7):
+            feito_s, _tam = _ler_progresso_ffmpeg(arq_prog)
+            if feito_s <= 0:
+                continue
+            comeco = comeco or time.time()
+            frac = min(feito_s / duracao, 0.99)
+            progresso(frac)
+            gasto = max(0.1, time.time() - comeco)
+            texto = f"{min(int(feito_s), int(duracao))} de {int(duracao)} s do trecho"
+            if frac > 0.05:
+                falta = gasto * (1 - frac) / frac
+                texto += f" · faltam {int(falta) // 60} min" if falta >= 90 else f" · faltam {int(falta)} s"
+            if mensagem:
+                mensagem(texto)
+
+    vigia = threading.Thread(target=monitorar, daemon=True)
+    vigia.start()
+    try:
+        with _ydl(format=formato, outtmpl=destino + ".%(ext)s", merge_output_format="mkv",
+                  download_ranges=download_range_func(None, [(inicio, fim)]), overwrites=True,
+                  external_downloader_args={"ffmpeg_o": ["-progress", arq_prog, "-stats_period", "0.5"]}
+                  ) as ydl:
+            ydl.extract_info(url_da_chave(chave), download=True)
+    finally:
+        parar.set()
+        vigia.join(timeout=2)
+        try:
+            os.remove(arq_prog)
+        except OSError:
+            pass
+    if cancelado():
+        raise Cancelado()
+    progresso(1.0)
     return _arquivo_baixado(destino)
 
 

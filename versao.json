@@ -1,8 +1,7 @@
 {
-  "versao": "1.0.5",
+  "versao": "1.0.6",
   "novidades": [
-    "A busca da câmera baixa os trechos em 720p (bem mais rápido com internet lenta)",
-    "Mostra quanto tempo a busca da câmera já levou",
-    "Remove o ícone de imagem quebrada enquanto a câmera carrega"
+    "Barra de progresso na busca da câmera (trecho 1, 2 e 3)",
+    "Barra de progresso no download de cada corte, com segundos baixados e tempo restante"
   ]
 }

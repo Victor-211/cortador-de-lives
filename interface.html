@@ -77,6 +77,10 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 .stage{position:relative;margin:10px 0 14px;border-radius:10px;overflow:hidden;background:#000;touch-action:none;user-select:none;aspect-ratio:16/9}
 .stage img{display:block;width:100%;height:100%;object-fit:fill;pointer-events:none}
 .stage img:not([src]){visibility:hidden}
+.waitBox{width:min(440px,100%);display:grid;gap:10px}
+.waitBox p{margin:0}
+.waitBox .track{background:rgba(255,255,255,.25)}
+.waitSub{font-size:13px;opacity:.85}
 .stage .wait{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:14px;padding:16px;text-align:center}
 .box{position:absolute;border:3px solid var(--acc);border-radius:4px;cursor:move;box-shadow:0 0 0 9999px rgba(0,0,0,.35)}
 .box::after{content:"Câmera";position:absolute;left:-3px;top:-26px;background:var(--acc);color:#fff;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px}
@@ -167,7 +171,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
           <div>
             <div class="rowline"><b>Onde está a câmera do streamer?</b><button class="ghost" id="camDeNovo" type="button">Procurar de novo</button></div>
             <p class="hint" id="camMsg">Arraste o quadro vermelho até o rosto e use a bolinha para mudar o tamanho.</p>
-            <div class="stage" id="stage"><img id="camImg" alt="Quadro da live"><div class="gameArea" id="gameArea"><span>Jogo</span></div><div class="box" id="box"><span class="handle" id="handle"></span></div><div class="wait" id="camWait">Procurando a câmera…</div></div>
+            <div class="stage" id="stage"><img id="camImg" alt="Quadro da live"><div class="gameArea" id="gameArea"><span>Jogo</span></div><div class="box" id="box"><span class="handle" id="handle"></span></div><div class="wait" id="camWait"><div class="waitBox"><p id="camWaitTxt">Procurando a câmera…</p><div class="track" id="camTrack"><b id="camBar"></b></div><p class="waitSub" id="camWaitSub"></p></div></div></div>
             <label for="foco">Parte do jogo que aparece embaixo</label>
             <input type="range" id="foco" min="0" max="1" step="0.01" value="0.5">
           </div>
@@ -338,16 +342,32 @@ function desenharCam(){
   const gw=Math.min(W,H*.9);
   ctx.drawImage(img,(W-gw)*foco,0,gw,H,0,camH,cv.width,cv.height-camH);
 }
+async function esperarTrabalho(id,aoAtualizar){
+  let falhas=0;
+  for(;;){
+    await new Promise(r=>setTimeout(r,1000));
+    let t;
+    try{t=await api('/api/trabalho/'+id);falhas=0}catch(e){if(++falhas>=5)throw new Error(SEM_SERVIDOR);continue}
+    aoAtualizar(t);
+    if(t.pronto){if(t.erro)throw new Error(t.erro);return t.resultado}
+  }
+}
 async function carregarCamera(deNovo){
   if(!analise)return;
-  camCarregada=true;$('camWait').hidden=false;
-  const inicioCam=Date.now();
+  camCarregada=true;$('camWait').hidden=false;$('camTrack').hidden=false;$('camBar').style.width='0%';
+  $('camWaitTxt').textContent='Procurando a câmera do streamer…';$('camWaitSub').textContent='';
+  const inicioCam=Date.now();let ultimaMsg='';
   const relogio=()=>{const seg=Math.round((Date.now()-inicioCam)/1000),txt=seg<60?`${seg} s`:`${Math.floor(seg/60)} min ${seg%60} s`;
-    $('camWait').textContent=`Procurando a câmera do streamer… ${txt}. Ele baixa 3 trechos curtos da live; com internet lenta pode levar alguns minutos.`};
+    $('camWaitSub').textContent=(ultimaMsg?ultimaMsg+' · ':'')+`tempo: ${txt}`};
   relogio();const timerCam=setInterval(relogio,1000);
   box.hidden=true;$('gameArea').hidden=true;$('camDeNovo').disabled=true;atualizarBotao();
   try{
-    const r=await api('/api/camera',{analise:analise.id,de_novo:!!deNovo});
+    const inicio=await api('/api/camera',{analise:analise.id,de_novo:!!deNovo});
+    const r=inicio.pronto?inicio.resultado:await esperarTrabalho(inicio.id,t=>{
+      $('camBar').style.width=Math.round((t.progresso||0)*100)+'%';
+      if(t.mensagem){ultimaMsg=t.mensagem;relogio()}
+    });
+    $('camBar').style.width='100%';
     await new Promise((ok,erro)=>{img.onload=ok;img.onerror=()=>erro(new Error('Não consegui carregar a imagem da live.'));img.src=r.imagem});
     const salva=!deNovo&&lerCamSalva();
     cam={...(salva||r.caixa)};limitarCam();
@@ -355,7 +375,7 @@ async function carregarCamera(deNovo){
       :r.encontrada?'Câmera encontrada. Confira e, se precisar, arraste o quadro ou mude o tamanho pela bolinha.'
       :'Não encontrei um rosto. Arraste o quadro vermelho até a câmera do streamer.';
     $('camWait').hidden=true;box.hidden=false;$('gameArea').hidden=false;desenharCam();
-  }catch(err){$('camWait').textContent=err.message+' Clique em "Procurar de novo" ou escolha outro formato.';camCarregada=false;cam=null}
+  }catch(err){$('camWaitTxt').textContent=err.message+' Clique em "Procurar de novo" ou escolha outro formato.';$('camTrack').hidden=true;$('camWaitSub').textContent='';camCarregada=false;cam=null}
   clearInterval(timerCam);$('camDeNovo').disabled=false;atualizarBotao();
 }
 $('camDeNovo').onclick=()=>carregarCamera(true);
