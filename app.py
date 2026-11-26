@@ -1,5 +1,6 @@
 """Cortador de Lives: servidor local. Abra http://127.0.0.1:5005 no navegador."""
 import json
+import logging
 import os
 import shutil
 import sys
@@ -413,7 +414,7 @@ def ver_versao():
 
 
 @app.post("/api/atualizar")
-def atualizar():
+def rota_atualizar():
     if trabalhando():
         return jsonify(erro="Espere terminar a análise ou os cortes antes de atualizar."), 409
     try:
@@ -425,7 +426,7 @@ def atualizar():
 
 
 @app.post("/api/voltar-versao")
-def voltar_versao():
+def rota_voltar_versao():
     if trabalhando():
         return jsonify(erro="Espere terminar a análise ou os cortes antes."), 409
     try:
@@ -477,4 +478,6 @@ if __name__ == "__main__":
         threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{PORTA}")).start()
     print(f"\n  Cortador de Lives rodando em http://127.0.0.1:{PORTA}")
     print("  Para fechar, feche esta janela.\n")
+    # esconde o aviso de "development server" e o log de cada requisição
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
     app.run(host="127.0.0.1", port=PORTA, debug=False, threaded=True)

@@ -1,6 +1,7 @@
 {
-  "versao": "1.0.1",
+  "versao": "1.0.2",
   "novidades": [
-    "A instalação das bibliotecas agora mostra o progresso na janela preta"
+    "Corrige o erro \"atualizar() takes 0 positional arguments\" ao encontrar momentos",
+    "Esconde o aviso técnico (WARNING) da janela preta"
   ]
 }
