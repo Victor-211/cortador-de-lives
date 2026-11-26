@@ -188,6 +188,7 @@ def rodar_cortes(t, vid, momentos, opcoes):
                      "duracao": round(duracao, 1), "gancho": gancho,
                      "pausas_cortadas": round((fim - ini) - duracao + (2.5 if gancho else 0), 1),
                      "diagnostico": diag, "hashtags": ht.hashtags_basicas(opcoes["video"], diag),
+                     "legendas": ht.legendas_basicas(opcoes["video"], diag, i + 1),
                      "fonte_hashtags": "basica", "_mensagens": msgs[:60], "_base": base}
             salvar_legenda(pasta, clipe)
             t["clipes"].append(clipe)
@@ -208,7 +209,9 @@ def salvar_legenda(pasta, clipe):
     linhas = [f"Corte {clipe['id']} ({clipe['rotulo']})",
               f"Tipo: {clipe['diagnostico'].get('nome', '')}",
               f"Diagnóstico: {clipe['diagnostico'].get('texto', '')}", "",
-              " ".join(clipe["hashtags"])]
+              "HASHTAGS", " ".join(clipe["hashtags"]), ""]
+    for k, leg in enumerate(clipe.get("legendas") or [], 1):
+        linhas += [f"LEGENDA - OPÇÃO {k}", leg, " ".join(clipe["hashtags"]), ""]
     try:
         with open(os.path.join(pasta, clipe["_base"] + ".txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(linhas) + "\n")
@@ -224,12 +227,14 @@ def rodar_ia(t, pasta, video):
     try:
         atualizar(t, "hashtags", 0.2, "Pesquisando hashtags em alta no TikTok…")
         tendencias = ht.pesquisar_tendencias(chave, video)
-        atualizar(t, "hashtags", 0.6, "Escolhendo as hashtags de cada corte…")
+        atualizar(t, "hashtags", 0.6, "Escrevendo as legendas e escolhendo as hashtags…")
         entrada = [{"id": cl["id"], "diag": cl["diagnostico"], "mensagens": cl["_mensagens"],
                     "duracao": cl["duracao"]} for cl in t["clipes"]]
         resultado = ht.hashtags_com_ia(chave, video, entrada, tendencias)
         for cl in t["clipes"]:
             r = resultado.get(cl["id"])
+            if r and r.get("legendas"):
+                cl["legendas"] = r["legendas"]
             if r and r["hashtags"]:
                 cl["hashtags"] = r["hashtags"]
                 cl["diagnostico"] = {**cl["diagnostico"], "texto": r["diagnostico"] or cl["diagnostico"]["texto"]}
@@ -237,7 +242,8 @@ def rodar_ia(t, pasta, video):
                 salvar_legenda(pasta, cl)
         t["tendencias"] = tendencias
     except Exception as e:
-        t["aviso_ia"] = "A IA não respondeu (" + traduzir_erro_ia(e) + "). Mantive as hashtags básicas."
+        t["aviso_ia"] = ("A IA não respondeu (" + traduzir_erro_ia(e) + "). "
+                         "Mantive as hashtags e legendas básicas.")
 
 
 def traduzir_erro_ia(e):

@@ -167,6 +167,101 @@ def hashtags_basicas(video, diag):
     return final[:7]
 
 
+# ---------------------------------------------------------------- legenda da publicação
+
+# Frases de gancho por tipo de momento. {canal} = streamer, {jogo} = jogo.
+GANCHOS = {
+    "engracado": [
+        "Não aguentei o final 😂",
+        "O chat inteiro chorou de rir com isso 😂",
+        "{canal} não esperava por essa 🤣",
+        "Assiste até o fim, sério 😂",
+        "Eu não consigo parar de ver isso 💀",
+        "Quem riu primeiro perdeu 😂",
+    ],
+    "hype": [
+        "Ninguém tava preparado pra isso 😱",
+        "Olha a reação do {canal} 😳",
+        "O chat ficou sem palavras depois disso",
+        "Espera o final… 😱",
+        "Eu teria gritado igual 😳",
+    ],
+    "jogada": [
+        "Que jogada foi essa?? 🔥",
+        "{canal} jogou MUITO aqui 🔥",
+        "Isso foi sorte ou habilidade? 👀",
+        "O chat inteiro surtou com essa jogada",
+        "Jogada digna de replay 🔁",
+        "Ninguém faz isso no {jogo} 🔥",
+    ],
+    "fail": [
+        "Doeu até em mim 😭",
+        "Era só não fazer isso… 😭",
+        "{canal} vai querer esquecer esse momento",
+        "O chat não perdoou 💀",
+        "Tudo que podia dar errado deu errado 😭",
+    ],
+    "polemica": [
+        "{canal} falou e o chat não perdoou 👀",
+        "Você concorda com isso? 👀",
+        "Esse assunto dividiu o chat",
+        "Opinião polêmica? Comenta aí 👇",
+    ],
+    "": [
+        "Melhor momento da live 👀",
+        "Esse momento da live do {canal} 👀",
+        "O chat ficou doido nessa hora",
+        "Você precisa ver isso 👀",
+        "Só assiste 👀",
+    ],
+}
+
+CHAMADAS = [
+    "Segue pra mais cortes!",
+    "Comenta o que você achou 👇",
+    "Marca aquele amigo que faria isso",
+    "Salva pra ver de novo depois",
+    "Segue pra não perder os próximos cortes",
+]
+
+
+def _nome_jogo(video):
+    jogo = (video.get("jogo") or "").strip()
+    if jogo:
+        return jogo
+    tags = jogo_do_video(video)
+    return tags[0].lstrip("#").capitalize() if tags else "jogo"
+
+
+def credito(video):
+    canal = (video.get("canal") or "").strip()
+    if not canal:
+        return ""
+    plataforma = video.get("plataforma") or ""
+    onde = {"YouTube": "no YouTube", "Twitch": "na Twitch"}.get(plataforma, "na live")
+    return f"🎥 {canal} {onde}"
+
+
+def legendas_basicas(video, diag, numero_corte=1, n=3):
+    """Monta n opções de legenda (sem hashtags) combinando gancho + chamada +
+    crédito. O número do corte desloca as escolhas para não repetir a mesma
+    legenda em cortes seguidos."""
+    canal = (video.get("canal") or "o streamer").strip()
+    ganchos = GANCHOS.get(diag.get("tipo") or "", GANCHOS[""])
+    ganchos = ganchos + [g for g in GANCHOS[""] if g not in ganchos]
+    cred = credito(video)
+    opcoes = []
+    for k in range(n):
+        g = ganchos[(numero_corte * 2 + k) % len(ganchos)]
+        ch = CHAMADAS[(numero_corte + k * 2) % len(CHAMADAS)]
+        texto = g.format(canal=canal, jogo=_nome_jogo(video))
+        partes = [texto, ch] + ([cred] if cred else [])
+        opcao = "\n\n".join(partes[:1] + ["\n".join(partes[1:])])
+        if opcao not in opcoes:
+            opcoes.append(opcao)
+    return opcoes
+
+
 # ---------------------------------------------------------------- com IA
 
 MODELO = "claude-opus-5-5"
@@ -223,8 +318,9 @@ ESQUEMA = {
                     "id": {"type": "integer"},
                     "diagnostico": {"type": "string"},
                     "hashtags": {"type": "array", "items": {"type": "string"}},
+                    "legendas": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["id", "diagnostico", "hashtags"],
+                "required": ["id", "diagnostico", "hashtags", "legendas"],
                 "additionalProperties": False,
             },
         },
@@ -254,7 +350,14 @@ def hashtags_com_ia(chave_api, video, clipes, tendencias):
         "e por que pode engajar, e sugira de 4 a 7 hashtags: misture 1 ou 2 amplas em alta, 2 ou 3 de "
         "nicho do jogo/assunto e 1 do streamer. Priorize as que a pesquisa mostrou em alta, mas só se "
         "combinarem com o conteúdo: nada de hashtag de trend que não tem relação com o corte. "
-        "Hashtags em minúsculas, sem espaços, começando com #. Escreva em português."
+        "Hashtags em minúsculas, sem espaços, começando com #.\n\n"
+        "Escreva também 3 opções de legenda para a publicação no TikTok (o texto da descrição, sem "
+        "hashtags). Cada opção: uma primeira linha curta (até 80 caracteres) que gere curiosidade sem "
+        "contar o final, no tom do momento, com no máximo 2 emojis; depois uma linha em branco; depois "
+        "uma chamada curta (seguir, comentar ou marcar alguém); e na última linha o crédito exatamente "
+        f"assim: \"{credito(video) or 'sem crédito'}\". As 3 opções devem ser bem diferentes entre si e "
+        "não podem repetir as de outros cortes. Não invente fatos que o chat e o diagnóstico não "
+        "sustentam. Escreva em português do Brasil, como um clipador escreveria."
     )
     resposta = cliente.beta.messages.create(
         model=MODELO, max_tokens=16000,
@@ -271,7 +374,9 @@ def hashtags_com_ia(chave_api, video, clipes, tendencias):
             h = "#" + re.sub(r"[\s#]+", "", str(h)).lower()
             if len(h) > 2 and h not in tags:
                 tags.append(h)
-        saida[int(item["id"])] = {"diagnostico": str(item.get("diagnostico") or ""), "hashtags": tags[:8]}
+        legendas = [str(x).strip() for x in (item.get("legendas") or []) if str(x).strip()][:3]
+        saida[int(item["id"])] = {"diagnostico": str(item.get("diagnostico") or ""), "hashtags": tags[:8],
+                                  "legendas": legendas}
     return saida
 
 

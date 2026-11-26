@@ -1,7 +1,9 @@
 {
-  "versao": "1.0.6",
+  "versao": "1.0.7",
   "novidades": [
-    "Barra de progresso na busca da câmera (trecho 1, 2 e 3)",
-    "Barra de progresso no download de cada corte, com segundos baixados e tempo restante"
+    "Legenda da publicação: 3 opções por corte (gancho + chamada + crédito do streamer)",
+    "Dá para editar a legenda e copiar junto com as hashtags",
+    "Com a IA ligada, as legendas são escritas pelo Claude",
+    "As legendas também vão para o arquivo .txt de cada corte"
   ]
 }

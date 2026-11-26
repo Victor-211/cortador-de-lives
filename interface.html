@@ -103,6 +103,13 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .tags{display:flex;flex-wrap:wrap;gap:6px}
 .tags span{font-size:13px;font-weight:600;background:var(--accSoft);color:var(--ink);border-radius:99px;padding:3px 9px}
 .copy{height:36px;font-size:13px}
+.leg{display:grid;gap:6px}
+.legTop{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:600}
+.legOp{height:30px;min-width:30px;border:1px solid var(--line);background:var(--bg);border-radius:8px;font-size:13px;font-weight:600;padding:0 9px}
+.legOp[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.legTxt{width:100%;min-height:118px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:9px 10px;font:14px/1.45 Inter,system-ui,sans-serif;color:var(--ink)}
+.legTxt:focus{outline:2px solid var(--acc);outline-offset:1px}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
 .fonte{font-size:12px;color:var(--mute)}
 .aviso{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px;margin-top:12px}
 .upd{display:flex;gap:12px 20px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--accSoft);border:1px solid var(--acc);border-radius:14px;padding:14px 18px;margin-bottom:20px}
@@ -110,7 +117,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .upd .btn{height:44px}
 .ver{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mute)}
 .go{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;margin-top:16px}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin-top:16px}
 .clip{display:grid;gap:8px}
 .clip video{width:100%;aspect-ratio:9/16;background:#000;border-radius:12px;object-fit:contain}
 .clip .rowline{font-size:14px}
@@ -442,17 +449,36 @@ function mostrarClipes(t){
   $('clips').innerHTML=t.clipes.map((c,i)=>{const d=c.diagnostico||{},tags=c.hashtags||[];return`<div class="clip"><video src="${esc(c.url)}" controls preload="metadata" playsinline></video>
     <div class="rowline"><span>Corte ${i+1} · ${esc(c.rotulo)} · ${Math.round(c.duracao)}s${c.gancho?'<span class="tag">gancho</span>':''}</span><a href="${esc(c.url)}" download="${esc(c.arquivo)}">Baixar</a></div>
     ${d.nome?`<p class="diag"><b>${esc(d.nome)}.</b> ${esc(d.texto||'')}</p>`:''}
-    ${tags.length?`<div class="tags">${tags.map(x=>`<span>${esc(x)}</span>`).join('')}</div>
-    <div class="rowline"><button class="ghost copy" type="button" data-copiar="${i}">Copiar hashtags</button><span class="fonte">${c.fonte_hashtags==='ia'?'Sugestão da IA com pesquisa':'Sugestão pelo chat e jogo'}</span></div>`:''}</div>`}).join('');
+    ${(c.legendas||[]).length?`<div class="leg"><div class="legTop">Legenda da publicação:${c.legendas.map((_,k)=>`<button type="button" class="legOp" data-op="${i}|${k}" aria-pressed="${k===opcaoDe(c)}" aria-label="Opção ${k+1}">${k+1}</button>`).join('')}</div>
+      <textarea class="legTxt" data-leg="${i}" aria-label="Legenda do corte ${i+1}" spellcheck="true">${esc(textoLegenda(c,opcaoDe(c)))}</textarea></div>`:''}
+    ${tags.length?`<div class="tags">${tags.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
+    <div class="btns">${(c.legendas||[]).length?`<button class="ghost copy" type="button" data-copiar="${i}" data-modo="tudo">Copiar legenda + hashtags</button>`:''}${tags.length?`<button class="ghost copy" type="button" data-copiar="${i}" data-modo="tags">Só hashtags</button>`:''}</div>
+    <span class="fonte">${c.fonte_hashtags==='ia'?'Legenda e hashtags da IA com pesquisa':'Sugestão pelo chat e jogo'} · o texto pode ser editado</span></div>`}).join('');
   ultimosClipes=t.clipes;
   $('avisoIa').hidden=!t.aviso_ia;$('avisoIa').textContent=t.aviso_ia||'';
   $('pastaInfo').textContent=t.pasta?`Arquivos salvos em ${t.pasta}`:'';
 }
+/* legendas: opção escolhida e edições ficam guardadas por corte, mesmo quando a lista é redesenhada */
+const opcoesLeg={},edicoesLeg={};
+const chaveLeg=c=>c.arquivo;
+function opcaoDe(c){return opcoesLeg[chaveLeg(c)]||0}
+function textoLegenda(c,k){const e=edicoesLeg[chaveLeg(c)+'|'+k];return e!=null?e:((c.legendas||[])[k]||'')}
+$('clips').addEventListener('input',e=>{
+  const ta=e.target.closest('[data-leg]');if(!ta)return;
+  const c=ultimosClipes[+ta.dataset.leg];if(c)edicoesLeg[chaveLeg(c)+'|'+opcaoDe(c)]=ta.value;
+});
 $('clips').addEventListener('click',async e=>{
+  const op=e.target.closest('[data-op]');
+  if(op){const [i,k]=op.dataset.op.split('|').map(Number),c=ultimosClipes[i];if(!c)return;
+    opcoesLeg[chaveLeg(c)]=k;const card=op.closest('.clip');
+    card.querySelectorAll('[data-op]').forEach(b=>b.setAttribute('aria-pressed',b===op));
+    card.querySelector('[data-leg]').value=textoLegenda(c,k);return}
   const b=e.target.closest('[data-copiar]');if(!b)return;
   const c=ultimosClipes[+b.dataset.copiar];if(!c)return;
-  try{await navigator.clipboard.writeText(c.hashtags.join(' '));b.textContent='Copiado!'}catch(err){b.textContent='Não deu para copiar'}
-  setTimeout(()=>{b.textContent='Copiar hashtags'},1800);
+  const tags=(c.hashtags||[]).join(' '),original=b.textContent;
+  const texto=b.dataset.modo==='tags'?tags:[b.closest('.clip').querySelector('[data-leg]').value.trim(),tags].filter(Boolean).join('\n\n');
+  try{await navigator.clipboard.writeText(texto);b.textContent='Copiado!'}catch(err){b.textContent='Não deu para copiar'}
+  setTimeout(()=>{b.textContent=original},1800);
 });
 async function lerIa(){
   try{const r=await api('/api/config');iaOk=r.ia;

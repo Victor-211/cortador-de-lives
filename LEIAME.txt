@@ -42,6 +42,12 @@ PROBLEMAS COMUNS
 - Parou de funcionar de repente: a Twitch e o YouTube mudam às vezes. Abra o iniciar.bat de novo,
   ele atualiza o baixador automaticamente.
 
+LEGENDA DA PUBLICAÇÃO
+Cada corte vem com 3 opções de legenda para a descrição do TikTok (frase de
+gancho + chamada + crédito do streamer). Escolha a opção 1, 2 ou 3, edite se quiser
+e clique em "Copiar legenda + hashtags". As 3 opções também ficam no arquivo .txt.
+Com a IA ligada, as legendas são escritas pelo Claude com base no que o chat disse.
+
 HASHTAGS
 Cada corte vem com um diagnóstico (engraçado, jogada, susto, fail...) e hashtags
 sugeridas. Elas aparecem embaixo do vídeo (botão "Copiar hashtags") e também num
