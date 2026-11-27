@@ -42,6 +42,12 @@ PROBLEMAS COMUNS
 - Parou de funcionar de repente: a Twitch e o YouTube mudam às vezes. Abra o iniciar.bat de novo,
   ele atualiza o baixador automaticamente.
 
+TELA DIVIDIDA
+Formato com a live em cima e uma animação hipnótica embaixo, para prender a atenção
+em cortes de conversa, histórias e opiniões. As animações são criadas pelo próprio
+programa (sem direitos autorais de terceiros): bolinhas no anel, onda de pêndulos,
+plinko e espirógrafo. Em "Aleatória", cada corte recebe uma diferente.
+
 EDIÇÃO PROFISSIONAL
 Antes de gerar os cortes, escolha em "Edição profissional":
 - Legenda animada: a fala vira legenda grande, com a palavra falada em amarelo.

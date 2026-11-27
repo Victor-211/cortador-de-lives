@@ -16,6 +16,7 @@ import cortador as c
 import hashtags as ht
 import atualizador
 import edicao as ed
+import animacoes as anim
 
 PORTA = 5005
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -266,7 +267,8 @@ def montar_spec(it, opcoes, edc):
             "legenda": edc["legenda"], "marca": edc["marca"], "zoom": zoom,
             "flash": (it["gancho"][1] - it["gancho"][0]) if (edc["flash"] and it["gancho"]) else None,
             "barra": edc["barra"], "cor": edc["cor"], "audio": edc["audio"],
-            "estilo_titulo": edc["estilo_titulo"]}
+            "estilo_titulo": edc["estilo_titulo"], "animacao": opcoes.get("animacao", "aleatoria"),
+            "semente": f"{it['bruto']}|{it['i']}"}
 
 
 def renderizar_corte(pasta, cl):
@@ -278,7 +280,14 @@ def renderizar_corte(pasta, cl):
         ed.montar_ass(caminho_ass, sp["palavras"], duracao, sp["formato"], titulo=cl.get("titulo") or "",
                       marca=sp["marca"], legenda=sp["legenda"], estilo_titulo=sp.get("estilo_titulo", "contorno"))
         rel_ass = os.path.relpath(caminho_ass, AQUI).replace("\\", "/")
-    extras = {"cor": sp.get("cor", "viva"), "audio": sp.get("audio", True), "zoom": sp["zoom"], "flash": sp["flash"],
+    fundo = None
+    if sp["formato"] == "dividido":
+        # a animação é gerada uma vez por corte e reaproveitada se o corte for refeito
+        fundo = os.path.join(pasta, "_brutos", cl["_base"] + "_animacao.mp4")
+        if not os.path.isfile(fundo) or sp.get("_dur_animacao", 0) < duracao:
+            cl["animacao"] = anim.TIPOS.get(anim.gerar(fundo, duracao, sp["animacao"], sp["semente"]), "")
+            sp["_dur_animacao"] = duracao
+    extras = {"fundo": fundo, "cor": sp.get("cor", "viva"), "audio": sp.get("audio", True), "zoom": sp["zoom"], "flash": sp["flash"],
               "barra": sp["barra"], "ass": rel_ass, "pasta": AQUI}
     c.renderizar_vertical(sp["bruto"], os.path.join(pasta, cl["arquivo"]), sp["segmentos"], sp["formato"],
                           sp["camera"], sp["foco"], extras=extras)
@@ -499,7 +508,8 @@ def cortar():
               "gancho": bool(d.get("gancho", True)), "silencios": bool(d.get("silencios", True)),
               "ia": bool(d.get("ia")) and bool(chave_ia()),
               "edicao": ler_opcoes_edicao(d.get("edicao") or {}),
-              "video": origem["video"], "_chat": origem.get("_chat")}
+              "video": origem["video"], "_chat": origem.get("_chat"),
+              "animacao": d.get("animacao") if d.get("animacao") in anim.GERADORES else "aleatoria"}
     t = novo_trabalho(tipo="cortes", video=origem["video"])
     threading.Thread(target=rodar_cortes, args=(t, origem["video"]["id"], momentos, opcoes),
                      daemon=True).start()

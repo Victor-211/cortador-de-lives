@@ -1,9 +1,9 @@
 {
-  "versao": "1.1.1",
+  "versao": "1.2.0",
   "novidades": [
-    "4 estilos de título: contorno no topo (novo padrão), caixa branca, caixa amarela ou faixa preta no meio",
-    "Cores mais vivas: escolha entre natural, viva e muito viva",
-    "A prévia mostra o estilo do título e as cores antes de gerar",
-    "Seu @ foi para o canto de baixo, para não bater no título"
+    "Novo formato: Tela dividida (live em cima, animação embaixo)",
+    "4 animações originais criadas pelo programa: bolinhas no anel, onda de pêndulos, plinko e espirógrafo",
+    "No modo aleatório, cada corte recebe uma animação diferente, com cores e movimentos próprios",
+    "A legenda animada fica na linha que divide as duas partes"
   ]
 }

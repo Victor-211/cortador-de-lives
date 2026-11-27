@@ -465,6 +465,14 @@ def filtro_formato(formato, camera=None, foco_jogo=0.5, zoom=None):
                 f"[c2]crop=ih*{prop_jogo:.4f}:ih:(iw-ih*{prop_jogo:.4f})*{fx:.3f}:0,"
                 f"scale=1080:{JOGO_ALTURA},setsar=1" + (_zoom(zoom, 1080, JOGO_ALTURA) if zoom else "")
                 + "[jogo];[cam][jogo]vstack[v]")
+    if formato == "dividido":
+        # em cima: a tela inteira da live (com fundo desfocado completando a altura);
+        # embaixo: a animação, que entra como a segunda entrada do ffmpeg ([1:v])
+        cima = ("[vc]split=2[d1][d2];[d1]scale=1080:960:force_original_aspect_ratio=increase,"
+                "crop=1080:960,boxblur=24:2,eq=brightness=-0.1[dbg];[d2]scale=1080:-2[dfg];"
+                "[dbg][dfg]overlay=(W-w)/2:(H-h)/2,setsar=1")
+        return (cima + (_zoom(zoom, 1080, 960) if zoom else "") + "[cima];"
+                "[1:v]scale=1080:960,setsar=1,fps=30[baixo];[cima][baixo]vstack=shortest=1[v]")
     base = _filtro_simples(formato)
     if zoom:
         return base.replace("[v]", "[vz]") + ";[vz]" + _zoom(zoom, 1080, 1920).lstrip(",") + "[v]"
@@ -481,7 +489,7 @@ def _filtro_simples(formato):
             "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[v]")
 
 
-FORMATOS = ("camera", "desfocado", "centro", "barras")
+FORMATOS = ("camera", "desfocado", "centro", "barras", "dividido")
 
 
 # ---------------------------------------------------------------- câmera
@@ -753,7 +761,8 @@ def renderizar_vertical(entrada, saida, segmentos, formato, camera=None, foco_jo
         partes.append("[ac0]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[ac]")
         saida_a = "ac"
     filtro = ";".join(partes)
-    cmd = [FFMPEG, "-y", "-v", "error", "-i", entrada,
+    fundo = ["-i", extras["fundo"]] if extras.get("fundo") else []
+    cmd = [FFMPEG, "-y", "-v", "error", "-i", entrada, *fundo,
            "-filter_complex", filtro, "-map", f"[{atual}]", *(["-map", f"[{saida_a}]"] if audio else []),
            "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",

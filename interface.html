@@ -70,6 +70,10 @@ svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 .phone .g{position:absolute;left:0;right:0;top:22px;height:20px;background:linear-gradient(90deg,#5b8def,#ff3b2f)}
 .phone.blur::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#5b8def,#ff3b2f);filter:blur(4px);opacity:.6}
 .phone.full .g{top:0;height:100%;left:-24px;right:-24px}
+.phone.dividido .g{top:0;height:30px}
+.phone.dividido::after{content:"";position:absolute;left:4px;right:4px;bottom:4px;height:26px;border-radius:50%;border:3px solid #ffe500;box-sizing:border-box}
+.animRow{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;margin:-6px 0 18px}
+.animRow label{margin:0}
 .phone.split::after{content:"";position:absolute;left:0;right:0;top:0;height:24px;background:#8a6f60}
 .phone.split .g{top:24px;height:40px}
 .cam{border-top:1px solid var(--line);padding-top:18px;margin-bottom:18px}
@@ -183,6 +187,11 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
       <p class="hint" style="margin:0">A linha mostra quanto a live estava animada a cada momento. Os números marcam os picos escolhidos.</p>
       <div class="moms" id="moms"></div>
       <div class="formats" id="formats"></div>
+      <div class="animRow" id="animRow" hidden>
+        <label for="animacao">Animação de baixo</label>
+        <select id="animacao"><option value="aleatoria">Aleatória (uma diferente em cada corte)</option><option value="anel">Bolinhas no anel</option><option value="pendulos">Onda de pêndulos</option><option value="plinko">Plinko</option><option value="espirografo">Espirógrafo</option></select>
+        <span class="hint" style="margin:0">Animações originais, criadas pelo próprio programa: sem problema de direitos autorais.</span>
+      </div>
       <div class="cam" id="camSec" hidden>
         <div class="camGrid">
           <div>
@@ -251,12 +260,12 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const fmtT=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
 const linkNoTempo=(id,s)=>{s=Math.round(s);return id.startsWith('yt-')?`https://www.youtube.com/watch?v=${encodeURIComponent(id.slice(3))}&t=${s}s`:`https://www.twitch.tv/videos/${encodeURIComponent(id)}?t=${Math.floor(s/3600)}h${Math.floor(s%3600/60)}m${s%60}s`};
-const FORMATOS=[{k:'camera',n:'Câmera + jogo',d:'Rosto em cima, jogo embaixo',cls:'split'},{k:'desfocado',n:'Fundo desfocado',d:'Tela inteira no meio',cls:'blur'},{k:'centro',n:'Tela cheia',d:'Corta as laterais',cls:'full'},{k:'barras',n:'Barras pretas',d:'Tela inteira, fundo preto',cls:''}];
+const FORMATOS=[{k:'camera',n:'Câmera + jogo',d:'Rosto em cima, jogo embaixo',cls:'split'},{k:'desfocado',n:'Fundo desfocado',d:'Tela inteira no meio',cls:'blur'},{k:'centro',n:'Tela cheia',d:'Corta as laterais',cls:'full'},{k:'barras',n:'Barras pretas',d:'Tela inteira, fundo preto',cls:''},{k:'dividido',n:'Tela dividida',d:'Live em cima, animação embaixo',cls:'dividido'}];
 const ETAPAS={analise:[['link','Link'],['chat','Chat'],['audio','Áudio'],['volume','Análise']],cortes:[['baixando','Baixando'],['legenda','Legendando'],['textos','Títulos e textos'],['editando','Editando']]};
 let usandoTitulo=true,usandoLegenda=true,usandoIa=false,iaOk=false,analise=null,trabalho=null,poll=null,formato='camera',momentos=[],cam=null,camCarregada=false;
 
-try{const s=JSON.parse(localStorage.getItem('cortador-opts')||'{}');for(const k of['duracao','quantidade'])if(s[k])$(k).value=s[k];for(const k of['chat','gancho','silencios','edLegenda','edTitulo','edZoom','edFlash','edBarra','edAudio'])if(s[k]===false)$(k).checked=false;if(s.edMarca)$('edMarca').value=s.edMarca;for(const k of['edEstilo','edCor'])if(s[k])$(k).value=s[k];if(s.ia)$('ia').checked=true;if(s.formato)formato=s.formato;if(s.foco!=null)$('foco').value=s.foco}catch(e){}
-const salvarOpts=()=>{try{localStorage.setItem('cortador-opts',JSON.stringify({duracao:$('duracao').value,quantidade:$('quantidade').value,chat:$('chat').checked,gancho:$('gancho').checked,silencios:$('silencios').checked,ia:$('ia').checked,foco:$('foco').value,formato,...Object.fromEntries(['edLegenda','edTitulo','edZoom','edFlash','edBarra','edAudio'].map(k=>[k,$(k).checked])),edMarca:$('edMarca').value,edEstilo:$('edEstilo').value,edCor:$('edCor').value}))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem('cortador-opts')||'{}');for(const k of['duracao','quantidade'])if(s[k])$(k).value=s[k];for(const k of['chat','gancho','silencios','edLegenda','edTitulo','edZoom','edFlash','edBarra','edAudio'])if(s[k]===false)$(k).checked=false;if(s.edMarca)$('edMarca').value=s.edMarca;for(const k of['edEstilo','edCor','animacao'])if(s[k])$(k).value=s[k];if(s.ia)$('ia').checked=true;if(s.formato)formato=s.formato;if(s.foco!=null)$('foco').value=s.foco}catch(e){}
+const salvarOpts=()=>{try{localStorage.setItem('cortador-opts',JSON.stringify({duracao:$('duracao').value,quantidade:$('quantidade').value,chat:$('chat').checked,gancho:$('gancho').checked,silencios:$('silencios').checked,ia:$('ia').checked,foco:$('foco').value,formato,...Object.fromEntries(['edLegenda','edTitulo','edZoom','edFlash','edBarra','edAudio'].map(k=>[k,$(k).checked])),edMarca:$('edMarca').value,edEstilo:$('edEstilo').value,edCor:$('edCor').value,animacao:$('animacao').value}))}catch(e){}};
 
 const SEM_SERVIDOR='Não consegui falar com o programa. Abra pelo arquivo iniciar.bat (não pelo interface.html) e deixe a janela preta aberta enquanto usa.';
 async function api(path,body){
@@ -346,7 +355,7 @@ $('moms').addEventListener('click',e=>{
 });
 
 function renderFormats(){
-  $('camSec').hidden=formato!=='camera';
+  $('camSec').hidden=formato!=='camera';$('animRow').hidden=formato!=='dividido';
   if(formato==='camera'&&!camCarregada)carregarCamera(false);
   if(analise)atualizarBotao();
   $('formats').innerHTML=FORMATOS.map(f=>`<button type="button" class="fmt" data-f="${f.k}" aria-pressed="${formato===f.k}"><span class="phone ${f.cls}"><span class="g"></span></span><span><b>${f.n}</b><small>${f.d}</small></span></button>`).join('');
@@ -492,12 +501,13 @@ function opcoesEdicao(){return{legenda:$('edLegenda').checked,titulo:$('edTitulo
 let trabalhoCortes=null;
 ['edLegenda','edTitulo','edZoom','edFlash','edBarra','edAudio','edEstilo','edCor'].forEach(k=>$(k).addEventListener('change',()=>{salvarOpts();desenharCam()}));
 $('edMarca').addEventListener('input',()=>{salvarOpts();desenharCam()});
+$('animacao').addEventListener('change',salvarOpts);
 $('cortarBtn').onclick=async()=>{
   const sel=momentos.filter(m=>m.sel);if(!sel.length)return;
   usandoIa=$('ia').checked&&iaOk;usandoLegenda=$('edLegenda').checked;usandoTitulo=$('edTitulo').checked;
   $('cortarBtn').disabled=true;$('analisarBtn').disabled=true;$('clipSec').hidden=true;clipesMostrados=0;
   try{
-    const {id}=await api('/api/cortar',{analise:analise.id,formato,momentos:sel.map(m=>({inicio:m.inicio,fim:m.fim,pico:m.pico})),camera:formato==='camera'?cam:null,foco_jogo:+$('foco').value,gancho:$('gancho').checked,silencios:$('silencios').checked,ia:$('ia').checked&&iaOk,edicao:opcoesEdicao()});
+    const {id}=await api('/api/cortar',{analise:analise.id,formato,momentos:sel.map(m=>({inicio:m.inicio,fim:m.fim,pico:m.pico})),camera:formato==='camera'?cam:null,foco_jogo:+$('foco').value,gancho:$('gancho').checked,silencios:$('silencios').checked,ia:$('ia').checked&&iaOk,edicao:opcoesEdicao(),animacao:$('animacao').value});
     trabalhoCortes=id;
     window.scrollTo({top:0,behavior:'smooth'});
     acompanhar(id,'cortes',t=>{mostrarClipes(t);$('clipSec').scrollIntoView({behavior:'smooth'})});

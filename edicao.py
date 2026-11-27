@@ -213,10 +213,10 @@ def quebrar_titulo(titulo, largura=18, linhas=3):
 
 
 # y da legenda animada em cada formato
-Y_LEGENDA = {"camera": 1450, "desfocado": 1500, "barras": 1480, "centro": 1420}
+Y_LEGENDA = {"camera": 1450, "desfocado": 1500, "barras": 1480, "centro": 1420, "dividido": 960}
 # y do título quando fica no topo / no meio (faixa)
-Y_TITULO_TOPO = {"camera": 70, "desfocado": 250, "barras": 300, "centro": 110}
-Y_TITULO_MEIO = {"camera": 720, "desfocado": 330, "barras": 420, "centro": 230}
+Y_TITULO_TOPO = {"camera": 70, "desfocado": 250, "barras": 300, "centro": 110, "dividido": 60}
+Y_TITULO_MEIO = {"camera": 720, "desfocado": 330, "barras": 420, "centro": 230, "dividido": 150}
 
 # estilos do título: (estilo ASS, posição)
 #   BorderStyle 1 = contorno nas letras; 3 = caixa atrás do texto (cor da caixa = OutlineColour)
