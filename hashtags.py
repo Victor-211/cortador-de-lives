@@ -262,6 +262,23 @@ def legendas_basicas(video, diag, numero_corte=1, n=3):
     return opcoes
 
 
+# ---------------------------------------------------------------- título no vídeo
+
+TITULOS = {
+    "engracado": ["NINGUÉM AGUENTOU ESSA", "O CHAT CHOROU DE RIR", "ELE NÃO ESPERAVA ISSO", "MORRI COM O FINAL"],
+    "hype": ["NINGUÉM ESTAVA PRONTO", "OLHA A REAÇÃO DELE", "QUE SUSTO FOI ESSE?!", "ESPERA O FINAL"],
+    "jogada": ["QUE JOGADA FOI ESSA?!", "ELE JOGOU MUITO AQUI", "SORTE OU HABILIDADE?", "JOGADA IMPOSSÍVEL"],
+    "fail": ["DEU TUDO ERRADO", "DOEU ATÉ EM MIM", "ERA SÓ NÃO FAZER ISSO", "O CHAT NÃO PERDOOU"],
+    "polemica": ["ELE FALOU MESMO ISSO?", "O CHAT SE DIVIDIU", "OPINIÃO POLÊMICA", "CONCORDA COM ELE?"],
+    "": ["OLHA O QUE ACONTECEU", "ESSE MOMENTO DA LIVE", "VOCÊ PRECISA VER ISSO", "O CHAT FICOU DOIDO"],
+}
+
+
+def titulo_basico(diag, numero_corte=1):
+    opcoes = TITULOS.get(diag.get("tipo") or "", TITULOS[""])
+    return opcoes[(numero_corte - 1) % len(opcoes)]
+
+
 # ---------------------------------------------------------------- com IA
 
 MODELO = "claude-opus-5-5"
@@ -319,8 +336,9 @@ ESQUEMA = {
                     "diagnostico": {"type": "string"},
                     "hashtags": {"type": "array", "items": {"type": "string"}},
                     "legendas": {"type": "array", "items": {"type": "string"}},
+                    "titulo": {"type": "string"},
                 },
-                "required": ["id", "diagnostico", "hashtags", "legendas"],
+                "required": ["id", "diagnostico", "hashtags", "legendas", "titulo"],
                 "additionalProperties": False,
             },
         },
@@ -338,7 +356,9 @@ def hashtags_com_ia(chave_api, video, clipes, tendencias):
         amostra = " | ".join(c["mensagens"][:40])
         descricao.append(
             f"Corte {c['id']}: tipo detectado = {c['diag']['nome']}. {c['diag']['texto']} "
-            f"Duração {c.get('duracao', '?')}s. Mensagens do chat no momento: {amostra or '(sem chat)'}")
+            f"Duração {c.get('duracao', '?')}s. Mensagens do chat no momento: {amostra or '(sem chat)'}"
+            + (f" | O que o streamer falou (transcrição automática, pode ter erros): {c['fala'][:900]}"
+               if c.get("fala") else ""))
     prompt = (
         "Você ajuda um clipador brasileiro a postar cortes de lives no TikTok.\n\n"
         f"Live: \"{video.get('titulo', '')}\" | canal: {video.get('canal', '')} | "
@@ -351,6 +371,9 @@ def hashtags_com_ia(chave_api, video, clipes, tendencias):
         "nicho do jogo/assunto e 1 do streamer. Priorize as que a pesquisa mostrou em alta, mas só se "
         "combinarem com o conteúdo: nada de hashtag de trend que não tem relação com o corte. "
         "Hashtags em minúsculas, sem espaços, começando com #.\n\n"
+        "Escreva também um título curto para aparecer escrito no vídeo: até 30 caracteres, em "
+        "MAIÚSCULAS, sem emojis e sem hashtags, que dê vontade de assistir até o fim sem contar o final "
+        "(ex.: ELE NÃO ESPERAVA ISSO). Se houver transcrição, use o que foi dito.\n\n"
         "Escreva também 3 opções de legenda para a publicação no TikTok (o texto da descrição, sem "
         "hashtags). Cada opção: uma primeira linha curta (até 80 caracteres) que gere curiosidade sem "
         "contar o final, no tom do momento, com no máximo 2 emojis; depois uma linha em branco; depois "
@@ -375,8 +398,9 @@ def hashtags_com_ia(chave_api, video, clipes, tendencias):
             if len(h) > 2 and h not in tags:
                 tags.append(h)
         legendas = [str(x).strip() for x in (item.get("legendas") or []) if str(x).strip()][:3]
+        titulo = re.sub(r"\s+", " ", str(item.get("titulo") or "")).strip().upper()[:40]
         saida[int(item["id"])] = {"diagnostico": str(item.get("diagnostico") or ""), "hashtags": tags[:8],
-                                  "legendas": legendas}
+                                  "legendas": legendas, "titulo": titulo}
     return saida
 
 

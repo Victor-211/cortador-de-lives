@@ -15,6 +15,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 import cortador as c
 import hashtags as ht
 import atualizador
+import edicao as ed
 
 PORTA = 5005
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -144,57 +145,104 @@ def rodar_analise(t, url, duracao_corte, quantidade, usar_chat):
 # ---------------------------------------------------------------- cortes
 
 def rodar_cortes(t, vid, momentos, opcoes):
+    """Gera os cortes em 4 fases: baixar -> transcrever -> textos -> editar.
+    Os textos (título, legenda, hashtags) ficam prontos antes da edição, porque o
+    título e a legenda animada vão gravados no vídeo."""
     cancelado = lambda: t["cancelar"]
     pasta = os.path.join(c.PASTA_BASE, vid)
     temp = os.path.join(pasta, "_temp")
+    brutos = os.path.join(pasta, "_brutos")   # guardados para refazer um corte com outro título
+    shutil.rmtree(brutos, ignore_errors=True)
     os.makedirs(temp, exist_ok=True)
+    os.makedirs(brutos, exist_ok=True)
     t["clipes"] = []
+    edc = opcoes["edicao"]
     folga = 3
+    total = len(momentos)
+    # quanto da barra cada fase ocupa
+    P_BAIXAR, P_VOZ, P_TEXTO = (0.45, 0.20, 0.05) if edc["legenda"] else (0.55, 0.0, 0.05)
+    P_EDITAR = 1 - P_BAIXAR - P_VOZ - P_TEXTO
     try:
-        total = len(momentos)
+        # ---------- 1. baixar os trechos
+        itens = []
         for i, m in enumerate(momentos):
             ini, fim, pico = int(m["inicio"]), int(m["fim"]), m.get("pico")
             base = f"corte_{i + 1:02d}_{c.tempo_legivel(ini).replace(':', '-')}"
-            atualizar(t, "baixando", i / total, f"Corte {i + 1} de {total}: baixando o trecho…")
-            comeco_bruto = max(0, ini - folga)
+            atualizar(t, "baixando", P_BAIXAR * i / total, f"Corte {i + 1} de {total}: baixando o trecho…")
+            comeco = max(0, ini - folga)
             bruto = c.baixar_trecho(
-                vid, comeco_bruto, fim + folga, os.path.join(temp, base),
-                lambda p, i=i: atualizar(t, progresso=(i + p * 0.5) / total), cancelado,
-                mensagem=lambda m, i=i: atualizar(t, mensagem=f"Corte {i + 1} de {total}: baixando · {m}"))
-
-            atualizar(t, "editando", (i + 0.5) / total, f"Corte {i + 1} de {total}: editando…")
-            a, b = ini - comeco_bruto, fim - comeco_bruto
+                vid, comeco, fim + folga, os.path.join(brutos, base),
+                lambda p, i=i: atualizar(t, progresso=P_BAIXAR * (i + p) / total), cancelado,
+                mensagem=lambda msg, i=i: atualizar(t, mensagem=f"Corte {i + 1} de {total}: baixando · {msg}"))
+            a, b = ini - comeco, fim - comeco
             segmentos = c.trechos_sem_pausa(bruto, a, b) if opcoes["silencios"] else [(a, b)]
-            gancho = False
+            gancho = None
             if opcoes["gancho"] and pico is not None and int(pico) - ini >= 5:
-                h = int(pico) - comeco_bruto - 0.5
-                segmentos = [(h, min(h + 2.5, b))] + segmentos
-                gancho = True
-            if cancelado():
-                raise c.Cancelado()
-            final = os.path.join(pasta, base + ".mp4")
-            c.renderizar_vertical(bruto, final, segmentos, opcoes["formato"],
-                                  opcoes.get("camera"), opcoes.get("foco_jogo", 0.5))
-            try:
-                os.remove(bruto)
-            except OSError:
-                pass
-            duracao = sum(y - x for x, y in segmentos)
+                h0 = int(pico) - comeco - 0.5
+                gancho = (h0, min(h0 + 2.5, b))
+                segmentos = [gancho] + segmentos
             ref = pico if pico is not None else (ini + fim) // 2
             msgs = ht.mensagens_do_momento(opcoes.get("_chat"), ref)
-            diag = ht.diagnosticar(msgs, 0)
-            clipe = {"id": i + 1, "arquivo": base + ".mp4", "url": f"/cortes/{vid}/{base}.mp4",
-                     "inicio": ini, "fim": fim, "rotulo": c.tempo_legivel(ini),
-                     "duracao": round(duracao, 1), "gancho": gancho,
-                     "pausas_cortadas": round((fim - ini) - duracao + (2.5 if gancho else 0), 1),
-                     "diagnostico": diag, "hashtags": ht.hashtags_basicas(opcoes["video"], diag),
-                     "legendas": ht.legendas_basicas(opcoes["video"], diag, i + 1),
-                     "fonte_hashtags": "basica", "_mensagens": msgs[:60], "_base": base}
-            salvar_legenda(pasta, clipe)
-            t["clipes"].append(clipe)
-        shutil.rmtree(temp, ignore_errors=True)
+            itens.append({"i": i, "base": base, "bruto": bruto, "ini": ini, "fim": fim, "a": a, "b": b,
+                          "pico_bruto": (int(pico) - comeco) if pico is not None else None,
+                          "segmentos": segmentos, "gancho": gancho, "msgs": msgs, "palavras": []})
+            if cancelado():
+                raise c.Cancelado()
+
+        # ---------- 2. transcrever a fala (legenda animada)
+        if edc["legenda"]:
+            try:
+                if not ed.voz_instalada():
+                    raise RuntimeError("o reconhecimento de voz não está instalado; feche e abra o iniciar.bat")
+                if not ed.modelo_baixado():
+                    atualizar(t, "legenda", P_BAIXAR, "Baixando o reconhecimento de voz (só na primeira vez, ~145 MB)…")
+                ed.carregar_modelo(
+                    progresso=lambda p: atualizar(t, progresso=P_BAIXAR + P_VOZ * 0.5 * p),
+                    mensagem=lambda msg: atualizar(t, mensagem="Baixando o reconhecimento de voz (só na primeira vez) · " + msg))
+                for it in itens:
+                    k = it["i"]
+                    atualizar(t, "legenda", P_BAIXAR + P_VOZ * (0.5 + 0.5 * k / total),
+                              f"Corte {k + 1} de {total}: transcrevendo a fala…")
+                    it["palavras"] = ed.transcrever(it["bruto"], it["a"], it["b"])
+                    if cancelado():
+                        raise c.Cancelado()
+            except c.Cancelado:
+                raise
+            except Exception as e:
+                edc["legenda"] = False
+                t["aviso_edicao"] = f"Não consegui fazer a legenda animada ({str(e)[:160]}). Os cortes saíram sem ela."
+
+        # ---------- 3. textos: diagnóstico, título, legenda da publicação, hashtags
+        atualizar(t, "textos", P_BAIXAR + P_VOZ, "Escrevendo títulos, legendas e hashtags…")
+        clipes = []
+        for it in itens:
+            k = it["i"]
+            diag = ht.diagnosticar(it["msgs"], 0)
+            clipes.append({
+                "id": k + 1, "arquivo": it["base"] + ".mp4", "inicio": it["ini"], "fim": it["fim"],
+                "rotulo": c.tempo_legivel(it["ini"]), "gancho": bool(it["gancho"]),
+                "duracao": round(sum(y - x for x, y in it["segmentos"]), 1),
+                "diagnostico": diag, "hashtags": ht.hashtags_basicas(opcoes["video"], diag),
+                "legendas": ht.legendas_basicas(opcoes["video"], diag, k + 1),
+                "titulo": ht.titulo_basico(diag, k + 1) if edc["titulo"] else "",
+                "fonte_hashtags": "basica", "_mensagens": it["msgs"][:60], "_base": it["base"],
+                "_fala": ed.texto_falado(it["palavras"])})
         if opcoes.get("ia"):
-            rodar_ia(t, pasta, opcoes["video"])
+            rodar_ia(t, opcoes["video"], clipes, titulo=edc["titulo"])
+
+        # ---------- 4. editar
+        for it, cl in zip(itens, clipes):
+            k = it["i"]
+            atualizar(t, "editando", P_BAIXAR + P_VOZ + P_TEXTO + P_EDITAR * k / total,
+                      f"Corte {k + 1} de {total}: editando…")
+            cl["_spec"] = montar_spec(it, opcoes, edc)
+            renderizar_corte(pasta, cl)
+            cl["url"] = f"/cortes/{vid}/{cl['arquivo']}?v={int(time.time())}"
+            salvar_legenda(pasta, cl)
+            t["clipes"].append(cl)
+            if cancelado():
+                raise c.Cancelado()
+        shutil.rmtree(temp, ignore_errors=True)
         atualizar(t, "concluido", 1, f"{total} cortes prontos.")
         t["pasta"] = pasta
     except c.Cancelado:
@@ -204,11 +252,43 @@ def rodar_cortes(t, vid, momentos, opcoes):
     t["pronto"] = True
 
 
+def montar_spec(it, opcoes, edc):
+    """Tudo o que é preciso para (re)fazer a edição de um corte."""
+    segs = it["segmentos"]
+    zoom = None
+    if edc["zoom"] and it["pico_bruto"] is not None:
+        tz = ed.tempo_no_final(it["pico_bruto"], segs)
+        if tz is not None:
+            zoom = (max(0.0, tz - 0.2), tz + 1.4)
+    return {"bruto": it["bruto"], "segmentos": segs, "formato": opcoes["formato"],
+            "camera": opcoes.get("camera"), "foco": opcoes.get("foco_jogo", 0.5),
+            "palavras": ed.mapear(it["palavras"], segs) if edc["legenda"] else [],
+            "legenda": edc["legenda"], "marca": edc["marca"], "zoom": zoom,
+            "flash": (it["gancho"][1] - it["gancho"][0]) if (edc["flash"] and it["gancho"]) else None,
+            "barra": edc["barra"], "realce": edc["realce"]}
+
+
+def renderizar_corte(pasta, cl):
+    sp = cl["_spec"]
+    duracao = sum(y - x for x, y in sp["segmentos"])
+    rel_ass = None
+    if sp["legenda"] or cl.get("titulo") or sp["marca"]:
+        caminho_ass = os.path.join(pasta, "_brutos", cl["_base"] + ".ass")
+        ed.montar_ass(caminho_ass, sp["palavras"], duracao, sp["formato"], titulo=cl.get("titulo") or "",
+                      marca=sp["marca"], legenda=sp["legenda"])
+        rel_ass = os.path.relpath(caminho_ass, AQUI).replace("\\", "/")
+    extras = {"realce": sp["realce"], "audio": sp["realce"], "zoom": sp["zoom"], "flash": sp["flash"],
+              "barra": sp["barra"], "ass": rel_ass, "pasta": AQUI}
+    c.renderizar_vertical(sp["bruto"], os.path.join(pasta, cl["arquivo"]), sp["segmentos"], sp["formato"],
+                          sp["camera"], sp["foco"], extras=extras)
+
+
 def salvar_legenda(pasta, clipe):
     """Arquivo .txt ao lado do vídeo, pronto para copiar na postagem."""
     linhas = [f"Corte {clipe['id']} ({clipe['rotulo']})",
               f"Tipo: {clipe['diagnostico'].get('nome', '')}",
-              f"Diagnóstico: {clipe['diagnostico'].get('texto', '')}", "",
+              f"Diagnóstico: {clipe['diagnostico'].get('texto', '')}",
+              f"Título no vídeo: {clipe.get('titulo') or '(sem título)'}", "",
               "HASHTAGS", " ".join(clipe["hashtags"]), ""]
     for k, leg in enumerate(clipe.get("legendas") or [], 1):
         linhas += [f"LEGENDA - OPÇÃO {k}", leg, " ".join(clipe["hashtags"]), ""]
@@ -219,31 +299,34 @@ def salvar_legenda(pasta, clipe):
         pass
 
 
-def rodar_ia(t, pasta, video):
+def rodar_ia(t, video, clipes, titulo=True):
     chave = chave_ia()
     if not chave:
-        t["aviso_ia"] = "A IA não está configurada. Usei as hashtags básicas."
+        t["aviso_ia"] = "A IA não está configurada. Usei os textos básicos."
         return
     try:
-        atualizar(t, "hashtags", 0.2, "Pesquisando hashtags em alta no TikTok…")
+        atualizar(t, "textos", None, "Pesquisando hashtags em alta no TikTok…")
         tendencias = ht.pesquisar_tendencias(chave, video)
-        atualizar(t, "hashtags", 0.6, "Escrevendo as legendas e escolhendo as hashtags…")
+        atualizar(t, "textos", None, "A IA está escrevendo títulos, legendas e hashtags…")
         entrada = [{"id": cl["id"], "diag": cl["diagnostico"], "mensagens": cl["_mensagens"],
-                    "duracao": cl["duracao"]} for cl in t["clipes"]]
+                    "duracao": cl["duracao"], "fala": cl.get("_fala", "")} for cl in clipes]
         resultado = ht.hashtags_com_ia(chave, video, entrada, tendencias)
-        for cl in t["clipes"]:
+        for cl in clipes:
             r = resultado.get(cl["id"])
-            if r and r.get("legendas"):
+            if not r:
+                continue
+            if r.get("legendas"):
                 cl["legendas"] = r["legendas"]
-            if r and r["hashtags"]:
+            if titulo and r.get("titulo"):
+                cl["titulo"] = r["titulo"]
+            if r["hashtags"]:
                 cl["hashtags"] = r["hashtags"]
                 cl["diagnostico"] = {**cl["diagnostico"], "texto": r["diagnostico"] or cl["diagnostico"]["texto"]}
                 cl["fonte_hashtags"] = "ia"
-                salvar_legenda(pasta, cl)
         t["tendencias"] = tendencias
     except Exception as e:
         t["aviso_ia"] = ("A IA não respondeu (" + traduzir_erro_ia(e) + "). "
-                         "Mantive as hashtags e legendas básicas.")
+                         "Usei os textos básicos.")
 
 
 def traduzir_erro_ia(e):
@@ -370,6 +453,13 @@ def analisar():
     return jsonify(id=t["id"])
 
 
+def ler_opcoes_edicao(e):
+    sim = lambda k: bool(e.get(k, True))
+    marca = re.sub(r"[^\w@.\- ]", "", str(e.get("marca") or ""))[:30].strip()
+    return {"legenda": sim("legenda"), "titulo": sim("titulo"), "zoom": sim("zoom"), "flash": sim("flash"),
+            "barra": sim("barra"), "realce": sim("realce"), "marca": marca}
+
+
 @app.post("/api/cortar")
 def cortar():
     d = request.get_json(force=True) or {}
@@ -404,6 +494,7 @@ def cortar():
     opcoes = {"formato": formato, "camera": camera, "foco_jogo": foco,
               "gancho": bool(d.get("gancho", True)), "silencios": bool(d.get("silencios", True)),
               "ia": bool(d.get("ia")) and bool(chave_ia()),
+              "edicao": ler_opcoes_edicao(d.get("edicao") or {}),
               "video": origem["video"], "_chat": origem.get("_chat")}
     t = novo_trabalho(tipo="cortes", video=origem["video"])
     threading.Thread(target=rodar_cortes, args=(t, origem["video"]["id"], momentos, opcoes),
@@ -494,6 +585,38 @@ def rota_voltar_versao():
         return jsonify(erro=str(e)[:200]), 500
     reiniciar_em_breve()
     return jsonify(ok=True, versao=versao)
+
+
+def rodar_refazer(t, origem, cl, titulo):
+    try:
+        pasta = os.path.join(c.PASTA_BASE, origem["video"]["id"])
+        if not os.path.isfile(cl["_spec"]["bruto"]):
+            raise RuntimeError("O trecho original deste corte não está mais guardado. Gere os cortes de novo.")
+        atualizar(t, "editando", 0.3, "Refazendo o corte com o novo título…")
+        cl["titulo"] = titulo
+        renderizar_corte(pasta, cl)
+        cl["url"] = f"/cortes/{origem['video']['id']}/{cl['arquivo']}?v={int(time.time())}"
+        salvar_legenda(pasta, cl)
+        t["resultado"] = {k: v for k, v in cl.items() if not k.startswith("_")}
+        atualizar(t, "pronto", 1, "Corte refeito.")
+    except Exception as e:
+        t["erro"] = traduzir_erro(e)
+    t["pronto"] = True
+
+
+@app.post("/api/refazer")
+def refazer():
+    d = request.get_json(force=True) or {}
+    origem = trabalhos.get(str(d.get("trabalho")))
+    cl = next((x for x in (origem or {}).get("clipes", []) if x.get("id") == d.get("id")), None)
+    if not origem or not cl or "_spec" not in cl:
+        return jsonify(erro="Corte não encontrado. Gere os cortes de novo."), 400
+    if any(not x.get("pronto") and x.get("tipo") == "refazer" for x in trabalhos.values()):
+        return jsonify(erro="Espere terminar o corte que está sendo refeito."), 409
+    titulo = re.sub(r"\s+", " ", str(d.get("titulo") or "")).strip()[:60]
+    t = novo_trabalho(tipo="refazer", video=origem["video"])
+    threading.Thread(target=rodar_refazer, args=(t, origem, cl, titulo), daemon=True).start()
+    return jsonify(id=t["id"])
 
 
 @app.get("/api/trabalho/<tid>")

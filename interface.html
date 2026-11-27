@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cortador de Lives</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=Poppins:wght@800&display=swap" rel="stylesheet">
 <style>
 /* IDEA: a mesa de edição. A live vira uma linha do tempo com os picos de animação marcados, e cada corte é um cartão vertical como no celular. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#111214);--panel:light-dark(#f5f5f3,#1a1b1e);--ink:light-dark(#121316,#ecebe7);--mute:light-dark(#62646b,#a3a4a8);--line:light-dark(#e3e2dd,#2d2e33);--acc:#ff3b2f;--accSoft:light-dark(#ffe6e3,#3a1714);--ok:#1f9d61;--wave:light-dark(#c9c8c2,#3b3c42)}
@@ -116,6 +116,14 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .upd ul{margin:4px 0 0;padding-left:20px;font-size:14px}
 .upd .btn{height:44px}
 .ver{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.edicao{border-top:1px solid var(--line);padding-top:16px;margin:0 0 16px;display:grid;gap:8px}
+.edGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0 16px}
+.edGrid .check{height:40px}
+.edMarca{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.edMarca label{margin:0}
+.edMarca input,.titRow input{height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:16px;width:min(260px,100%)}
+.titRow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.titRow input{flex:1 1 140px;font-weight:600}
 .go{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;margin-top:16px}
 .clip{display:grid;gap:8px}
@@ -189,6 +197,19 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
         <label class="check"><input type="checkbox" id="gancho" checked> Gancho: mostrar 2 segundos do auge logo no início</label>
         <label class="check"><input type="checkbox" id="silencios" checked> Cortar pausas e silêncios</label>
       </div>
+      <div class="edicao">
+        <b>Edição profissional</b>
+        <div class="edGrid">
+          <label class="check"><input type="checkbox" id="edLegenda" checked> Legenda animada no vídeo</label>
+          <label class="check"><input type="checkbox" id="edTitulo" checked> Título no vídeo</label>
+          <label class="check"><input type="checkbox" id="edZoom" checked> Zoom no auge</label>
+          <label class="check"><input type="checkbox" id="edFlash" checked> Flash depois do gancho</label>
+          <label class="check"><input type="checkbox" id="edBarra" checked> Barra de progresso</label>
+          <label class="check"><input type="checkbox" id="edRealce" checked> Cor e volume ajustados</label>
+        </div>
+        <div class="edMarca"><label for="edMarca">Seu @ no vídeo (opcional)</label><input id="edMarca" placeholder="@seuperfil" maxlength="30" autocomplete="off"></div>
+        <p class="hint" style="margin:0">A legenda animada transcreve a fala no seu computador, sem custo. Na primeira vez ele baixa o reconhecimento de voz (~145 MB).</p>
+      </div>
       <div class="iaRow">
         <label class="check" style="height:auto"><input type="checkbox" id="ia"> Hashtags em alta com IA</label>
         <span class="hint" id="iaStatus" style="margin:0"></span>
@@ -223,11 +244,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&
 const fmtT=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`};
 const linkNoTempo=(id,s)=>{s=Math.round(s);return id.startsWith('yt-')?`https://www.youtube.com/watch?v=${encodeURIComponent(id.slice(3))}&t=${s}s`:`https://www.twitch.tv/videos/${encodeURIComponent(id)}?t=${Math.floor(s/3600)}h${Math.floor(s%3600/60)}m${s%60}s`};
 const FORMATOS=[{k:'camera',n:'Câmera + jogo',d:'Rosto em cima, jogo embaixo',cls:'split'},{k:'desfocado',n:'Fundo desfocado',d:'Tela inteira no meio',cls:'blur'},{k:'centro',n:'Tela cheia',d:'Corta as laterais',cls:'full'},{k:'barras',n:'Barras pretas',d:'Tela inteira, fundo preto',cls:''}];
-const ETAPAS={analise:[['link','Link'],['chat','Chat'],['audio','Áudio'],['volume','Análise']],cortes:[['baixando','Baixando trechos'],['editando','Montando vídeos'],['hashtags','Hashtags']]};
-let usandoIa=false,iaOk=false,analise=null,trabalho=null,poll=null,formato='camera',momentos=[],cam=null,camCarregada=false;
+const ETAPAS={analise:[['link','Link'],['chat','Chat'],['audio','Áudio'],['volume','Análise']],cortes:[['baixando','Baixando'],['legenda','Legendando'],['textos','Títulos e textos'],['editando','Editando']]};
+let usandoTitulo=true,usandoLegenda=true,usandoIa=false,iaOk=false,analise=null,trabalho=null,poll=null,formato='camera',momentos=[],cam=null,camCarregada=false;
 
-try{const s=JSON.parse(localStorage.getItem('cortador-opts')||'{}');for(const k of['duracao','quantidade'])if(s[k])$(k).value=s[k];for(const k of['chat','gancho','silencios'])if(s[k]===false)$(k).checked=false;if(s.ia)$('ia').checked=true;if(s.formato)formato=s.formato;if(s.foco!=null)$('foco').value=s.foco}catch(e){}
-const salvarOpts=()=>{try{localStorage.setItem('cortador-opts',JSON.stringify({duracao:$('duracao').value,quantidade:$('quantidade').value,chat:$('chat').checked,gancho:$('gancho').checked,silencios:$('silencios').checked,ia:$('ia').checked,foco:$('foco').value,formato}))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem('cortador-opts')||'{}');for(const k of['duracao','quantidade'])if(s[k])$(k).value=s[k];for(const k of['chat','gancho','silencios','edLegenda','edTitulo','edZoom','edFlash','edBarra','edRealce'])if(s[k]===false)$(k).checked=false;if(s.edMarca)$('edMarca').value=s.edMarca;if(s.ia)$('ia').checked=true;if(s.formato)formato=s.formato;if(s.foco!=null)$('foco').value=s.foco}catch(e){}
+const salvarOpts=()=>{try{localStorage.setItem('cortador-opts',JSON.stringify({duracao:$('duracao').value,quantidade:$('quantidade').value,chat:$('chat').checked,gancho:$('gancho').checked,silencios:$('silencios').checked,ia:$('ia').checked,foco:$('foco').value,formato,...Object.fromEntries(['edLegenda','edTitulo','edZoom','edFlash','edBarra','edRealce'].map(k=>[k,$(k).checked])),edMarca:$('edMarca').value}))}catch(e){}};
 
 const SEM_SERVIDOR='Não consegui falar com o programa. Abra pelo arquivo iniciar.bat (não pelo interface.html) e deixe a janela preta aberta enquanto usa.';
 async function api(path,body){
@@ -252,7 +273,7 @@ function acompanhar(id,tipo,fim){
     let t;try{t=await api('/api/trabalho/'+id);falhas=0}catch(e){
       if(++falhas>=5){clearInterval(poll);$('progTitle').textContent='Algo deu errado';$('cancelBtn').hidden=true;$('analisarBtn').disabled=false;mostrarErro(SEM_SERVIDOR+' Se a janela preta mostrou um erro, tire um print dela.')}
       return}
-    const lista=ETAPAS[tipo].filter(([k])=>(k!=='chat'||$('chat').checked||tipo!=='analise')&&(k!=='hashtags'||usandoIa));
+    const lista=ETAPAS[tipo].filter(([k])=>(k!=='chat'||$('chat').checked||tipo!=='analise')&&(k!=='legenda'||usandoLegenda));
     const idx=lista.findIndex(([k])=>k===t.etapa);
     $('steps').innerHTML=lista.map(([k,n],i)=>`<span class="${i===idx?'on':i<idx||t.pronto&&!t.erro?'done':''}">${esc(n)}</span>`).join('');
     const total=tipo==='analise'?(idx<0?0:(idx+t.progresso)/lista.length):t.progresso;
@@ -348,6 +369,28 @@ function desenharCam(){
   ctx.drawImage(img,cam.x*W,cam.y*H,cam.w*W,cam.h*H,0,0,cv.width,camH);
   const gw=Math.min(W,H*.9);
   ctx.drawImage(img,(W-gw)*foco,0,gw,H,0,camH,cv.width,cv.height-camH);
+  desenharEdicao(ctx,cv.width,cv.height,'camera');
+}
+/* desenha por cima da prévia como o título, a legenda, o @ e a barra vão aparecer (escala 1080x1920) */
+function desenharEdicao(ctx,Wc,Hc,fmt){
+  const k=Wc/1080,fonte=px=>`800 ${Math.round(px*k)}px Poppins, "Arial Black", sans-serif`;
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+  if($('edTitulo').checked){
+    const linhas=['ELE NÃO ESPERAVA','ISSO'],yc=(fmt==='camera'?720:330)*k,lh=80*k;
+    ctx.font=fonte(72);
+    linhas.forEach((l,i)=>{const y=yc+(i-(linhas.length-1)/2)*lh,w=ctx.measureText(l).width+32*k;
+      ctx.fillStyle='#000';ctx.fillRect(540*k-w/2,y-lh/2,w,lh);ctx.fillStyle='#fff';ctx.fillText(l,540*k,y+3*k)});
+  }
+  if($('edLegenda').checked){
+    const y=1450*k,partes=[['OLHA ','#fff'],['ISSO','#ffe500'],[' AQUI','#fff']];ctx.font=fonte(84);
+    const total=partes.reduce((s,[t])=>s+ctx.measureText(t).width,0);let x=540*k-total/2;
+    ctx.textAlign='left';ctx.lineWidth=14*k;ctx.strokeStyle='#000';
+    partes.forEach(([t,c])=>{ctx.strokeText(t,x,y);ctx.fillStyle=c;ctx.fillText(t,x,y);x+=ctx.measureText(t).width});
+    ctx.textAlign='center';
+  }
+  const marca=$('edMarca').value.trim();
+  if(marca){ctx.font=fonte(34);ctx.textAlign='right';ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillText(marca,1040*k,60*k);ctx.textAlign='center'}
+  if($('edBarra').checked){ctx.fillStyle='#ff3b2f';ctx.fillRect(0,Hc-14*k,Wc*.4,14*k)}
 }
 async function esperarTrabalho(id,aoAtualizar){
   let falhas=0;
@@ -429,12 +472,17 @@ function desenhar(){
 }
 const ro=new ResizeObserver(desenhar);ro.observe($('fig'));
 
+function opcoesEdicao(){return{legenda:$('edLegenda').checked,titulo:$('edTitulo').checked,zoom:$('edZoom').checked,flash:$('edFlash').checked,barra:$('edBarra').checked,realce:$('edRealce').checked,marca:$('edMarca').value.trim()}}
+let trabalhoCortes=null;
+['edLegenda','edTitulo','edZoom','edFlash','edBarra','edRealce'].forEach(k=>$(k).addEventListener('change',()=>{salvarOpts();desenharCam()}));
+$('edMarca').addEventListener('input',()=>{salvarOpts();desenharCam()});
 $('cortarBtn').onclick=async()=>{
   const sel=momentos.filter(m=>m.sel);if(!sel.length)return;
-  usandoIa=$('ia').checked&&iaOk;
+  usandoIa=$('ia').checked&&iaOk;usandoLegenda=$('edLegenda').checked;usandoTitulo=$('edTitulo').checked;
   $('cortarBtn').disabled=true;$('analisarBtn').disabled=true;$('clipSec').hidden=true;clipesMostrados=0;
   try{
-    const {id}=await api('/api/cortar',{analise:analise.id,formato,momentos:sel.map(m=>({inicio:m.inicio,fim:m.fim,pico:m.pico})),camera:formato==='camera'?cam:null,foco_jogo:+$('foco').value,gancho:$('gancho').checked,silencios:$('silencios').checked,ia:$('ia').checked&&iaOk});
+    const {id}=await api('/api/cortar',{analise:analise.id,formato,momentos:sel.map(m=>({inicio:m.inicio,fim:m.fim,pico:m.pico})),camera:formato==='camera'?cam:null,foco_jogo:+$('foco').value,gancho:$('gancho').checked,silencios:$('silencios').checked,ia:$('ia').checked&&iaOk,edicao:opcoesEdicao()});
+    trabalhoCortes=id;
     window.scrollTo({top:0,behavior:'smooth'});
     acompanhar(id,'cortes',t=>{mostrarClipes(t);$('clipSec').scrollIntoView({behavior:'smooth'})});
   }catch(err){$('cortarBtn').disabled=false;$('analisarBtn').disabled=false;mostrarErro(err.message)}
@@ -449,13 +497,14 @@ function mostrarClipes(t){
   $('clips').innerHTML=t.clipes.map((c,i)=>{const d=c.diagnostico||{},tags=c.hashtags||[];return`<div class="clip"><video src="${esc(c.url)}" controls preload="metadata" playsinline></video>
     <div class="rowline"><span>Corte ${i+1} · ${esc(c.rotulo)} · ${Math.round(c.duracao)}s${c.gancho?'<span class="tag">gancho</span>':''}</span><a href="${esc(c.url)}" download="${esc(c.arquivo)}">Baixar</a></div>
     ${d.nome?`<p class="diag"><b>${esc(d.nome)}.</b> ${esc(d.texto||'')}</p>`:''}
+    ${c.titulo!==undefined&&usandoTitulo?`<div class="titRow"><input data-tit="${i}" value="${esc(c.titulo)}" maxlength="60" aria-label="Título no vídeo do corte ${i+1}"><button class="ghost copy" type="button" data-refazer="${i}">Refazer com este título</button></div>`:''}
     ${(c.legendas||[]).length?`<div class="leg"><div class="legTop">Legenda da publicação:${c.legendas.map((_,k)=>`<button type="button" class="legOp" data-op="${i}|${k}" aria-pressed="${k===opcaoDe(c)}" aria-label="Opção ${k+1}">${k+1}</button>`).join('')}</div>
       <textarea class="legTxt" data-leg="${i}" aria-label="Legenda do corte ${i+1}" spellcheck="true">${esc(textoLegenda(c,opcaoDe(c)))}</textarea></div>`:''}
     ${tags.length?`<div class="tags">${tags.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
     <div class="btns">${(c.legendas||[]).length?`<button class="ghost copy" type="button" data-copiar="${i}" data-modo="tudo">Copiar legenda + hashtags</button>`:''}${tags.length?`<button class="ghost copy" type="button" data-copiar="${i}" data-modo="tags">Só hashtags</button>`:''}</div>
     <span class="fonte">${c.fonte_hashtags==='ia'?'Legenda e hashtags da IA com pesquisa':'Sugestão pelo chat e jogo'} · o texto pode ser editado</span></div>`}).join('');
   ultimosClipes=t.clipes;
-  $('avisoIa').hidden=!t.aviso_ia;$('avisoIa').textContent=t.aviso_ia||'';
+  const avisos=[t.aviso_edicao,t.aviso_ia].filter(Boolean).join(' ');$('avisoIa').hidden=!avisos;$('avisoIa').textContent=avisos;
   $('pastaInfo').textContent=t.pasta?`Arquivos salvos em ${t.pasta}`:'';
 }
 /* legendas: opção escolhida e edições ficam guardadas por corte, mesmo quando a lista é redesenhada */
@@ -463,6 +512,17 @@ const opcoesLeg={},edicoesLeg={};
 const chaveLeg=c=>c.arquivo;
 function opcaoDe(c){return opcoesLeg[chaveLeg(c)]||0}
 function textoLegenda(c,k){const e=edicoesLeg[chaveLeg(c)+'|'+k];return e!=null?e:((c.legendas||[])[k]||'')}
+$('clips').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-refazer]');if(!b)return;
+  const i=+b.dataset.refazer,c=ultimosClipes[i],card=b.closest('.clip');if(!c||!trabalhoCortes)return;
+  const titulo=card.querySelector('[data-tit]').value;b.disabled=true;b.textContent='Refazendo…';
+  try{
+    const {id}=await api('/api/refazer',{trabalho:trabalhoCortes,id:c.id,titulo});
+    const novo=await esperarTrabalho(id,()=>{});
+    Object.assign(c,novo);card.querySelector('video').src=novo.url;b.textContent='Pronto!';
+  }catch(err){b.textContent='Erro: '+err.message.slice(0,60)}
+  setTimeout(()=>{b.disabled=false;b.textContent='Refazer com este título'},2500);
+});
 $('clips').addEventListener('input',e=>{
   const ta=e.target.closest('[data-leg]');if(!ta)return;
   const c=ultimosClipes[+ta.dataset.leg];if(c)edicoesLeg[chaveLeg(c)+'|'+opcaoDe(c)]=ta.value;

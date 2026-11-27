@@ -5,3 +5,9 @@ imageio-ffmpeg
 opencv-python-headless>=4.10,<5
 deno
 anthropic
+# legenda automática (faster-whisper é instalado à parte pelo iniciar.bat, sem o onnxruntime)
+ctranslate2>=4.0,<5
+huggingface-hub>=0.21
+tokenizers>=0.13,<1
+av>=11
+tqdm

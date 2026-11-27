@@ -1,9 +1,12 @@
 {
-  "versao": "1.0.7",
+  "versao": "1.1.0",
   "novidades": [
-    "Legenda da publicação: 3 opções por corte (gancho + chamada + crédito do streamer)",
-    "Dá para editar a legenda e copiar junto com as hashtags",
-    "Com a IA ligada, as legendas são escritas pelo Claude",
-    "As legendas também vão para o arquivo .txt de cada corte"
+    "Edição profissional: legenda animada com a fala do streamer (palavra falada em amarelo)",
+    "Título escrito no vídeo, que dá para mudar e refazer o corte",
+    "Zoom no auge, flash depois do gancho e barra de progresso",
+    "Cor mais viva e volume no padrão do TikTok",
+    "Seu @ como marca d'água",
+    "Com a IA ligada, títulos e legendas usam o que o streamer falou",
+    "Atenção: a primeira vez baixa o reconhecimento de voz (~145 MB)"
   ]
 }

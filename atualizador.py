@@ -16,7 +16,7 @@ RAMO = "main"
 AQUI = os.path.dirname(os.path.abspath(__file__))
 BACKUP = os.path.join(AQUI, "_versao_anterior")
 # nunca substituídos nem apagados pela atualização
-PROTEGIDOS = {".venv", "cortes", "config.json", "_versao_anterior", ".git", "__pycache__"}
+PROTEGIDOS = {".venv", "cortes", "config.json", "_versao_anterior", ".git", "__pycache__", "modelos"}
 
 
 def versao_local():

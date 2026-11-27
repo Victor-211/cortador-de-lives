@@ -446,8 +446,15 @@ JOGO_ALTURA = 1920 - CAM_ALTURA  # jogo embaixo: 1080x1200
 CAM_PROPORCAO = 1080 / CAM_ALTURA
 
 
-def filtro_formato(formato, camera=None, foco_jogo=0.5):
-    """Filtro que transforma [vc] (vídeo horizontal) em [v] (vertical 1080x1920)."""
+def _zoom(expr, largura, altura):
+    """Zoom variável no tempo: aumenta a imagem e recorta o centro no tamanho original."""
+    return (f",scale=w='trunc({largura}*({expr})/2)*2':h='trunc({altura}*({expr})/2)*2':eval=frame,"
+            f"crop={largura}:{altura},setsar=1")
+
+
+def filtro_formato(formato, camera=None, foco_jogo=0.5, zoom=None):
+    """Filtro que transforma [vc] (vídeo horizontal) em [v] (vertical 1080x1920).
+    zoom: expressão do fator de zoom no tempo (aplicada ao jogo no formato câmera)."""
     if formato == "camera" and camera:
         x, y, w, h = (float(camera[k]) for k in ("x", "y", "w", "h"))
         prop_jogo = 1080 / JOGO_ALTURA
@@ -456,8 +463,15 @@ def filtro_formato(formato, camera=None, foco_jogo=0.5):
                 f"[c1]crop=iw*{w:.4f}:ih*{h:.4f}:iw*{x:.4f}:ih*{y:.4f},"
                 f"scale=1080:{CAM_ALTURA},setsar=1[cam];"
                 f"[c2]crop=ih*{prop_jogo:.4f}:ih:(iw-ih*{prop_jogo:.4f})*{fx:.3f}:0,"
-                f"scale=1080:{JOGO_ALTURA},setsar=1[jogo];"
-                f"[cam][jogo]vstack[v]")
+                f"scale=1080:{JOGO_ALTURA},setsar=1" + (_zoom(zoom, 1080, JOGO_ALTURA) if zoom else "")
+                + "[jogo];[cam][jogo]vstack[v]")
+    base = _filtro_simples(formato)
+    if zoom:
+        return base.replace("[v]", "[vz]") + ";[vz]" + _zoom(zoom, 1080, 1920).lstrip(",") + "[v]"
+    return base
+
+
+def _filtro_simples(formato):
     if formato == "centro":
         return "[vc]scale=-2:1920,crop=1080:1920,setsar=1[v]"
     if formato == "barras":
@@ -676,9 +690,16 @@ def baixar_trecho(chave, inicio, fim, destino, progresso, cancelado, altura_max=
     return _arquivo_baixado(destino)
 
 
-def renderizar_vertical(entrada, saida, segmentos, formato, camera=None, foco_jogo=0.5):
+def renderizar_vertical(entrada, saida, segmentos, formato, camera=None, foco_jogo=0.5, extras=None):
     """Junta os segmentos (em segundos do arquivo de entrada), na ordem dada,
-    e monta o vídeo vertical."""
+    e monta o vídeo vertical.
+
+    extras (edição profissional), todos opcionais:
+      realce: cor mais viva | audio: volume no padrão do TikTok
+      zoom: (inicio, fim) do auge no vídeo final | flash: instante do flash
+      barra: barra de progresso | ass: caminho RELATIVO a 'pasta' do arquivo .ass
+      pasta: pasta de trabalho do ffmpeg (onde ficam 'fontes' e o .ass)"""
+    extras = extras or {}
     n = len(segmentos)
     audio = tem_audio(entrada)
     partes = [f"[0:v]split={n}" + "".join(f"[s{i}]" for i in range(n))]
@@ -691,15 +712,44 @@ def renderizar_vertical(entrada, saida, segmentos, formato, camera=None, foco_jo
         if audio:
             partes.append(f"[t{i}]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[x{i}]")
             entradas_concat += f"[x{i}]"
-    partes.append(f"{entradas_concat}concat=n={n}:v=1:a={1 if audio else 0}[vc]" + ("[ac]" if audio else ""))
-    partes.append(filtro_formato(formato, camera, foco_jogo))
+    partes.append(f"{entradas_concat}concat=n={n}:v=1:a={1 if audio else 0}[vc0]" + ("[ac0]" if audio else ""))
+    duracao = sum(b - a for a, b in segmentos)
+    # cor
+    partes.append("[vc0]" + ("eq=saturation=1.15:contrast=1.05" if extras.get("realce") else "null") + "[vc]")
+    # formato vertical + zoom no auge
+    zoom = None
+    if extras.get("zoom"):
+        from edicao import expressao_zoom
+        zoom = expressao_zoom(*extras["zoom"])
+    partes.append(filtro_formato(formato, camera, foco_jogo, zoom))
+    atual = "v"
+    def etapa(filtro_txt):
+        nonlocal atual
+        novo = atual + "x"
+        partes.append(f"[{atual}]{filtro_txt}[{novo}]")
+        atual = novo
+    if extras.get("flash") is not None:
+        f0 = float(extras["flash"])
+        etapa(f"drawbox=x=0:y=0:w=iw:h=ih:color=white@0.6:t=fill:enable='between(t,{f0:.2f},{f0 + 0.12:.2f})'")
+    if extras.get("ass"):
+        etapa(f"ass=filename={extras['ass']}:fontsdir=fontes")
+    if extras.get("barra"):
+        partes.append(f"color=c=0xFF3B2F:s=1080x14:r=30[pb]")
+        novo = atual + "b"
+        partes.append(f"[{atual}][pb]overlay=x='-w+w*t/{max(duracao, 0.1):.2f}':y=H-h:shortest=1[{novo}]")
+        atual = novo
+    saida_a = "ac0"
+    if audio and extras.get("audio"):
+        partes.append("[ac0]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[ac]")
+        saida_a = "ac"
     filtro = ";".join(partes)
     cmd = [FFMPEG, "-y", "-v", "error", "-i", entrada,
-           "-filter_complex", filtro, "-map", "[v]", *(["-map", "[ac]"] if audio else []),
+           "-filter_complex", filtro, "-map", f"[{atual}]", *(["-map", f"[{saida_a}]"] if audio else []),
            "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
            "-movflags", "+faststart", saida]
-    r = subprocess.run(cmd, capture_output=True, text=True, creationflags=_NO_WINDOW)
+    r = subprocess.run(cmd, capture_output=True, text=True, creationflags=_NO_WINDOW,
+                       cwd=extras.get("pasta") or None, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError("Falha ao gerar o vídeo: " + (r.stderr.strip()[-400:] or "erro desconhecido"))
 

@@ -28,6 +28,8 @@ echo  Verificando as bibliotecas do programa...
 echo  (na primeira vez sao cerca de 200 MB; o progresso aparece abaixo)
 echo.
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --upgrade --progress-bar on -r requirements.txt || goto erro
+rem faster-whisper sem dependencias: o onnxruntime (opcional) nao existe para todo Python
+".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q --no-deps faster-whisper==1.2.1 || goto erro
 echo.
 
 ".venv\Scripts\python.exe" app.py %ARGS%
