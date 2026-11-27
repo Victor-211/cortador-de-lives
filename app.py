@@ -265,7 +265,8 @@ def montar_spec(it, opcoes, edc):
             "palavras": ed.mapear(it["palavras"], segs) if edc["legenda"] else [],
             "legenda": edc["legenda"], "marca": edc["marca"], "zoom": zoom,
             "flash": (it["gancho"][1] - it["gancho"][0]) if (edc["flash"] and it["gancho"]) else None,
-            "barra": edc["barra"], "realce": edc["realce"]}
+            "barra": edc["barra"], "cor": edc["cor"], "audio": edc["audio"],
+            "estilo_titulo": edc["estilo_titulo"]}
 
 
 def renderizar_corte(pasta, cl):
@@ -275,9 +276,9 @@ def renderizar_corte(pasta, cl):
     if sp["legenda"] or cl.get("titulo") or sp["marca"]:
         caminho_ass = os.path.join(pasta, "_brutos", cl["_base"] + ".ass")
         ed.montar_ass(caminho_ass, sp["palavras"], duracao, sp["formato"], titulo=cl.get("titulo") or "",
-                      marca=sp["marca"], legenda=sp["legenda"])
+                      marca=sp["marca"], legenda=sp["legenda"], estilo_titulo=sp.get("estilo_titulo", "contorno"))
         rel_ass = os.path.relpath(caminho_ass, AQUI).replace("\\", "/")
-    extras = {"realce": sp["realce"], "audio": sp["realce"], "zoom": sp["zoom"], "flash": sp["flash"],
+    extras = {"cor": sp.get("cor", "viva"), "audio": sp.get("audio", True), "zoom": sp["zoom"], "flash": sp["flash"],
               "barra": sp["barra"], "ass": rel_ass, "pasta": AQUI}
     c.renderizar_vertical(sp["bruto"], os.path.join(pasta, cl["arquivo"]), sp["segmentos"], sp["formato"],
                           sp["camera"], sp["foco"], extras=extras)
@@ -456,8 +457,11 @@ def analisar():
 def ler_opcoes_edicao(e):
     sim = lambda k: bool(e.get(k, True))
     marca = re.sub(r"[^\w@.\- ]", "", str(e.get("marca") or ""))[:30].strip()
+    cor = e.get("cor") if e.get("cor") in c.FILTROS_COR else ("viva" if e.get("realce", True) else "natural")
+    estilo = e.get("estilo_titulo") if e.get("estilo_titulo") in ed.ESTILOS_TITULO else "contorno"
     return {"legenda": sim("legenda"), "titulo": sim("titulo"), "zoom": sim("zoom"), "flash": sim("flash"),
-            "barra": sim("barra"), "realce": sim("realce"), "marca": marca}
+            "barra": sim("barra"), "audio": bool(e.get("audio", e.get("realce", True))), "cor": cor,
+            "estilo_titulo": estilo, "marca": marca}
 
 
 @app.post("/api/cortar")

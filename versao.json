@@ -1,12 +1,9 @@
 {
-  "versao": "1.1.0",
+  "versao": "1.1.1",
   "novidades": [
-    "Edição profissional: legenda animada com a fala do streamer (palavra falada em amarelo)",
-    "Título escrito no vídeo, que dá para mudar e refazer o corte",
-    "Zoom no auge, flash depois do gancho e barra de progresso",
-    "Cor mais viva e volume no padrão do TikTok",
-    "Seu @ como marca d'água",
-    "Com a IA ligada, títulos e legendas usam o que o streamer falou",
-    "Atenção: a primeira vez baixa o reconhecimento de voz (~145 MB)"
+    "4 estilos de título: contorno no topo (novo padrão), caixa branca, caixa amarela ou faixa preta no meio",
+    "Cores mais vivas: escolha entre natural, viva e muito viva",
+    "A prévia mostra o estilo do título e as cores antes de gerar",
+    "Seu @ foi para o canto de baixo, para não bater no título"
   ]
 }

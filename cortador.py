@@ -690,6 +690,15 @@ def baixar_trecho(chave, inicio, fim, destino, progresso, cancelado, altura_max=
     return _arquivo_baixado(destino)
 
 
+# cores: "vibrance" reforça as cores apagadas sem estourar as que já são fortes (pele);
+# "unsharp" dá nitidez, o que ajuda principalmente na câmera ampliada
+FILTROS_COR = {
+    "natural": "null",
+    "viva": "vibrance=intensity=0.25,eq=saturation=1.22:contrast=1.07,unsharp=5:5:0.5",
+    "muito": "vibrance=intensity=0.45,eq=saturation=1.4:contrast=1.12:gamma=0.97,unsharp=5:5:0.7",
+}
+
+
 def renderizar_vertical(entrada, saida, segmentos, formato, camera=None, foco_jogo=0.5, extras=None):
     """Junta os segmentos (em segundos do arquivo de entrada), na ordem dada,
     e monta o vídeo vertical.
@@ -715,7 +724,8 @@ def renderizar_vertical(entrada, saida, segmentos, formato, camera=None, foco_jo
     partes.append(f"{entradas_concat}concat=n={n}:v=1:a={1 if audio else 0}[vc0]" + ("[ac0]" if audio else ""))
     duracao = sum(b - a for a, b in segmentos)
     # cor
-    partes.append("[vc0]" + ("eq=saturation=1.15:contrast=1.05" if extras.get("realce") else "null") + "[vc]")
+    cor = extras.get("cor") or ("viva" if extras.get("realce") else "natural")
+    partes.append("[vc0]" + FILTROS_COR.get(cor, "null") + "[vc]")
     # formato vertical + zoom no auge
     zoom = None
     if extras.get("zoom"):

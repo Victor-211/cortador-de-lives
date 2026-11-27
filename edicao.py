@@ -212,17 +212,29 @@ def quebrar_titulo(titulo, largura=18, linhas=3):
     return saida[:linhas]
 
 
-POSICOES = {
-    # formato: (y do título, alinhamento do título, y da legenda)
-    "camera": (720, 5, 1450),
-    "desfocado": (330, 5, 1500),
-    "barras": (420, 5, 1480),
-    "centro": (230, 8, 1420),
+# y da legenda animada em cada formato
+Y_LEGENDA = {"camera": 1450, "desfocado": 1500, "barras": 1480, "centro": 1420}
+# y do título quando fica no topo / no meio (faixa)
+Y_TITULO_TOPO = {"camera": 70, "desfocado": 250, "barras": 300, "centro": 110}
+Y_TITULO_MEIO = {"camera": 720, "desfocado": 330, "barras": 420, "centro": 230}
+
+# estilos do título: (estilo ASS, posição)
+#   BorderStyle 1 = contorno nas letras; 3 = caixa atrás do texto (cor da caixa = OutlineColour)
+ESTILOS_TITULO = {
+    "contorno": ("Style: Titulo,{f},86,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,0,0,0,0,100,100,0,0,1,9,5,8,50,50,0,1", "topo"),
+    "branca":   ("Style: Titulo,{f},70,&H00141414,&H00141414,&H00FFFFFF,&H00000000,0,0,0,0,100,100,0,0,3,18,0,8,50,50,0,1", "topo"),
+    "amarela":  ("Style: Titulo,{f},70,&H00141414,&H00141414,&H0000E5FF,&H00000000,0,0,0,0,100,100,0,0,3,18,0,8,50,50,0,1", "topo"),
+    "faixa":    ("Style: Titulo,{f},72,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,3,16,0,5,60,60,0,1", "meio"),
 }
 
 
-def montar_ass(caminho, palavras, duracao, formato, titulo="", marca="", legenda=True):
-    y_tit, an_tit, y_leg = POSICOES.get(formato, POSICOES["desfocado"])
+def montar_ass(caminho, palavras, duracao, formato, titulo="", marca="", legenda=True, estilo_titulo="contorno"):
+    estilo_ass, lugar = ESTILOS_TITULO.get(estilo_titulo, ESTILOS_TITULO["contorno"])
+    if lugar == "topo":
+        y_tit, an_tit = Y_TITULO_TOPO.get(formato, 250), 8
+    else:
+        y_tit, an_tit = Y_TITULO_MEIO.get(formato, 330), 5
+    y_leg = Y_LEGENDA.get(formato, 1500)
     amarelo, branco = "&H0000E5FF&", "&H00FFFFFF&"
     linhas = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {LARGURA}", f"PlayResY: {ALTURA}",
@@ -232,8 +244,8 @@ def montar_ass(caminho, palavras, duracao, formato, titulo="", marca="", legenda
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
         "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         f"Style: Legenda,{FONTE},84,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,7,3,5,60,60,0,1",
-        f"Style: Titulo,{FONTE},72,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,3,16,0,5,60,60,0,1",
-        f"Style: Marca,{FONTE},34,&H50FFFFFF,&H50FFFFFF,&H64000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,9,40,40,40,1",
+        estilo_ass.format(f=FONTE),
+        f"Style: Marca,{FONTE},34,&H50FFFFFF,&H50FFFFFF,&H64000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,3,40,40,44,1",
         "", "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]

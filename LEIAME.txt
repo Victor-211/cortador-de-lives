@@ -49,8 +49,10 @@ Antes de gerar os cortes, escolha em "Edição profissional":
   reconhecimento de voz (~145 MB, só uma vez; se a internet cair, continua de onde parou).
 - Título no vídeo: aparece na divisão entre câmera e jogo. Dá para mudar o título
   embaixo de cada corte e clicar em "Refazer com este título" (não baixa nada de novo).
-- Zoom no auge, flash depois do gancho, barra de progresso, cor e volume ajustados.
-- Seu @: aparece pequeno no canto do vídeo.
+- Estilo do título: contorno no topo, caixa branca, caixa amarela ou faixa preta no meio.
+- Cores do vídeo: natural, viva ou muito viva.
+- Zoom no auge, flash depois do gancho, barra de progresso e volume no padrão do TikTok.
+- Seu @: aparece pequeno no canto de baixo do vídeo.
 
 LEGENDA DA PUBLICAÇÃO
 Cada corte vem com 3 opções de legenda para a descrição do TikTok (frase de

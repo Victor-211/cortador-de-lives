@@ -119,6 +119,8 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .edicao{border-top:1px solid var(--line);padding-top:16px;margin:0 0 16px;display:grid;gap:8px}
 .edGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:0 16px}
 .edGrid .check{height:40px}
+.edSel{display:flex;gap:12px 20px;flex-wrap:wrap}
+.edSel select{min-width:220px}
 .edMarca{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .edMarca label{margin:0}
 .edMarca input,.titRow input{height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:16px;width:min(260px,100%)}
@@ -205,7 +207,13 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
           <label class="check"><input type="checkbox" id="edZoom" checked> Zoom no auge</label>
           <label class="check"><input type="checkbox" id="edFlash" checked> Flash depois do gancho</label>
           <label class="check"><input type="checkbox" id="edBarra" checked> Barra de progresso</label>
-          <label class="check"><input type="checkbox" id="edRealce" checked> Cor e volume ajustados</label>
+          <label class="check"><input type="checkbox" id="edAudio" checked> Volume no padrão do TikTok</label>
+        </div>
+        <div class="edSel">
+          <div><label for="edEstilo">Estilo do título</label>
+            <select id="edEstilo"><option value="contorno">Contorno no topo</option><option value="branca">Caixa branca no topo</option><option value="amarela">Caixa amarela no topo</option><option value="faixa">Faixa preta no meio</option></select></div>
+          <div><label for="edCor">Cores do vídeo</label>
+            <select id="edCor"><option value="natural">Natural (sem ajuste)</option><option value="viva" selected>Viva</option><option value="muito">Muito viva</option></select></div>
         </div>
         <div class="edMarca"><label for="edMarca">Seu @ no vídeo (opcional)</label><input id="edMarca" placeholder="@seuperfil" maxlength="30" autocomplete="off"></div>
         <p class="hint" style="margin:0">A legenda animada transcreve a fala no seu computador, sem custo. Na primeira vez ele baixa o reconhecimento de voz (~145 MB).</p>
@@ -247,8 +255,8 @@ const FORMATOS=[{k:'camera',n:'Câmera + jogo',d:'Rosto em cima, jogo embaixo',c
 const ETAPAS={analise:[['link','Link'],['chat','Chat'],['audio','Áudio'],['volume','Análise']],cortes:[['baixando','Baixando'],['legenda','Legendando'],['textos','Títulos e textos'],['editando','Editando']]};
 let usandoTitulo=true,usandoLegenda=true,usandoIa=false,iaOk=false,analise=null,trabalho=null,poll=null,formato='camera',momentos=[],cam=null,camCarregada=false;
 
-try{const s=JSON.parse(localStorage.getItem('cortador-opts')||'{}');for(const k of['duracao','quantidade'])if(s[k])$(k).value=s[k];for(const k of['chat','gancho','silencios','edLegenda','edTitulo','edZoom','edFlash','edBarra','edRealce'])if(s[k]===false)$(k).checked=false;if(s.edMarca)$('edMarca').value=s.edMarca;if(s.ia)$('ia').checked=true;if(s.formato)formato=s.formato;if(s.foco!=null)$('foco').value=s.foco}catch(e){}
-const salvarOpts=()=>{try{localStorage.setItem('cortador-opts',JSON.stringify({duracao:$('duracao').value,quantidade:$('quantidade').value,chat:$('chat').checked,gancho:$('gancho').checked,silencios:$('silencios').checked,ia:$('ia').checked,foco:$('foco').value,formato,...Object.fromEntries(['edLegenda','edTitulo','edZoom','edFlash','edBarra','edRealce'].map(k=>[k,$(k).checked])),edMarca:$('edMarca').value}))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem('cortador-opts')||'{}');for(const k of['duracao','quantidade'])if(s[k])$(k).value=s[k];for(const k of['chat','gancho','silencios','edLegenda','edTitulo','edZoom','edFlash','edBarra','edAudio'])if(s[k]===false)$(k).checked=false;if(s.edMarca)$('edMarca').value=s.edMarca;for(const k of['edEstilo','edCor'])if(s[k])$(k).value=s[k];if(s.ia)$('ia').checked=true;if(s.formato)formato=s.formato;if(s.foco!=null)$('foco').value=s.foco}catch(e){}
+const salvarOpts=()=>{try{localStorage.setItem('cortador-opts',JSON.stringify({duracao:$('duracao').value,quantidade:$('quantidade').value,chat:$('chat').checked,gancho:$('gancho').checked,silencios:$('silencios').checked,ia:$('ia').checked,foco:$('foco').value,formato,...Object.fromEntries(['edLegenda','edTitulo','edZoom','edFlash','edBarra','edAudio'].map(k=>[k,$(k).checked])),edMarca:$('edMarca').value,edEstilo:$('edEstilo').value,edCor:$('edCor').value}))}catch(e){}};
 
 const SEM_SERVIDOR='Não consegui falar com o programa. Abra pelo arquivo iniciar.bat (não pelo interface.html) e deixe a janela preta aberta enquanto usa.';
 async function api(path,body){
@@ -366,9 +374,11 @@ function desenharCam(){
   if(!W)return;
   const camH=cv.height*720/1920;
   ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.filter={viva:'saturate(1.3) contrast(1.07)',muito:'saturate(1.55) contrast(1.12)'}[$('edCor').value]||'none';
   ctx.drawImage(img,cam.x*W,cam.y*H,cam.w*W,cam.h*H,0,0,cv.width,camH);
   const gw=Math.min(W,H*.9);
   ctx.drawImage(img,(W-gw)*foco,0,gw,H,0,camH,cv.width,cv.height-camH);
+  ctx.filter='none';
   desenharEdicao(ctx,cv.width,cv.height,'camera');
 }
 /* desenha por cima da prévia como o título, a legenda, o @ e a barra vão aparecer (escala 1080x1920) */
@@ -376,10 +386,16 @@ function desenharEdicao(ctx,Wc,Hc,fmt){
   const k=Wc/1080,fonte=px=>`800 ${Math.round(px*k)}px Poppins, "Arial Black", sans-serif`;
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
   if($('edTitulo').checked){
-    const linhas=['ELE NÃO ESPERAVA','ISSO'],yc=(fmt==='camera'?720:330)*k,lh=80*k;
-    ctx.font=fonte(72);
-    linhas.forEach((l,i)=>{const y=yc+(i-(linhas.length-1)/2)*lh,w=ctx.measureText(l).width+32*k;
-      ctx.fillStyle='#000';ctx.fillRect(540*k-w/2,y-lh/2,w,lh);ctx.fillStyle='#fff';ctx.fillText(l,540*k,y+3*k)});
+    const est=$('edEstilo').value,linhas=['ELE NÃO ESPERAVA','ISSO'];
+    if(est==='contorno'){
+      ctx.font=fonte(86);ctx.lineWidth=18*k;ctx.strokeStyle='#000';
+      linhas.forEach((l,i)=>{const y=(70+48+i*100)*k;ctx.strokeText(l,540*k,y);ctx.fillStyle='#fff';ctx.fillText(l,540*k,y)});
+    }else{
+      const meio=est==='faixa',lh=(meio?80:78)*k,caixa={branca:'#fff',amarela:'#ffe500',faixa:'#000'}[est],letra=meio?'#fff':'#141414';
+      ctx.font=fonte(meio?72:70);
+      linhas.forEach((l,i)=>{const y=meio?(720+(i-(linhas.length-1)/2)*80)*k:(70+40+i*78)*k,w=ctx.measureText(l).width+36*k;
+        ctx.fillStyle=caixa;ctx.fillRect(540*k-w/2,y-lh/2,w,lh);ctx.fillStyle=letra;ctx.fillText(l,540*k,y+3*k)});
+    }
   }
   if($('edLegenda').checked){
     const y=1450*k,partes=[['OLHA ','#fff'],['ISSO','#ffe500'],[' AQUI','#fff']];ctx.font=fonte(84);
@@ -389,7 +405,7 @@ function desenharEdicao(ctx,Wc,Hc,fmt){
     ctx.textAlign='center';
   }
   const marca=$('edMarca').value.trim();
-  if(marca){ctx.font=fonte(34);ctx.textAlign='right';ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillText(marca,1040*k,60*k);ctx.textAlign='center'}
+  if(marca){ctx.font=fonte(34);ctx.textAlign='right';ctx.fillStyle='rgba(255,255,255,.75)';ctx.fillText(marca,1040*k,1856*k);ctx.textAlign='center'}
   if($('edBarra').checked){ctx.fillStyle='#ff3b2f';ctx.fillRect(0,Hc-14*k,Wc*.4,14*k)}
 }
 async function esperarTrabalho(id,aoAtualizar){
@@ -472,9 +488,9 @@ function desenhar(){
 }
 const ro=new ResizeObserver(desenhar);ro.observe($('fig'));
 
-function opcoesEdicao(){return{legenda:$('edLegenda').checked,titulo:$('edTitulo').checked,zoom:$('edZoom').checked,flash:$('edFlash').checked,barra:$('edBarra').checked,realce:$('edRealce').checked,marca:$('edMarca').value.trim()}}
+function opcoesEdicao(){return{legenda:$('edLegenda').checked,titulo:$('edTitulo').checked,zoom:$('edZoom').checked,flash:$('edFlash').checked,barra:$('edBarra').checked,audio:$('edAudio').checked,cor:$('edCor').value,estilo_titulo:$('edEstilo').value,marca:$('edMarca').value.trim()}}
 let trabalhoCortes=null;
-['edLegenda','edTitulo','edZoom','edFlash','edBarra','edRealce'].forEach(k=>$(k).addEventListener('change',()=>{salvarOpts();desenharCam()}));
+['edLegenda','edTitulo','edZoom','edFlash','edBarra','edAudio','edEstilo','edCor'].forEach(k=>$(k).addEventListener('change',()=>{salvarOpts();desenharCam()}));
 $('edMarca').addEventListener('input',()=>{salvarOpts();desenharCam()});
 $('cortarBtn').onclick=async()=>{
   const sel=momentos.filter(m=>m.sel);if(!sel.length)return;
